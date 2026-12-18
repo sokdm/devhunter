@@ -1,0 +1,3 @@
+const test=require('node:test');const assert=require('node:assert/strict');const {scoreLead}=require('../src/services/scoring');
+test('scoreLead explains weighted points and caps values',()=>{const result=scoreLead({businessInfoVerified:true,hasWebsite:true,serviceRelevance:2,researchConfidence:.5,evidence:{hasWebsite:'https://example.org'}});assert.equal(result.score,55);assert.equal(result.explanation.length,6);assert.match(result.methodology,/Missing evidence earns zero/);assert.equal(result.explanation.find(x=>x.factor==='hasWebsite').evidence,'https://example.org');});
+test('scoreLead gives no points when evidence is absent',()=>{assert.equal(scoreLead({}).score,0);});

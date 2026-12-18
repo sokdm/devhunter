@@ -1,0 +1,3 @@
+const test=require('node:test');const assert=require('node:assert/strict');const {buildQuery,categories}=require('../src/services/discovery/overpass');
+test('buildQuery uses selected category and bounded limit',()=>{const q=buildQuery({category:'hotel',city:'Lagos',country:'Nigeria',limit:500});assert.match(q,/tourism/);assert.match(q,/\["name"="Lagos"\]/);assert.match(q,/out center tags 100/);});
+test('buildQuery rejects missing areas and unsupported categories',()=>{assert.throws(()=>buildQuery({category:'hotel'}),/Provide at least/);assert.throws(()=>buildQuery({category:'unknown',city:'Lagos'}),/Unsupported/);assert.ok(categories.restaurant);});
