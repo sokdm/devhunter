@@ -8,7 +8,7 @@ const schema = z.object({
   SESSION_COOKIE_NAME: z.string().default('devhunter.sid'),
   TRUST_PROXY: z.enum(['true','false']).default('false').transform(v=>v==='true'),
   ALLOWED_ORIGINS: z.string().default(''),
-  PUBLIC_REGISTRATION_ENABLED: z.enum(['true', 'false']).default('false').transform(v => v === 'true'),
+  PUBLIC_REGISTRATION_ENABLED: z.enum(['true', 'false']).default('true').transform(v => v === 'true'),
   MONGODB_URI: z.string().optional(), REDIS_URL: z.string().default('redis://localhost:6379'),
   OPENROUTER_API_KEY: z.string().optional(), OPENROUTER_MODEL: z.string().optional(),
   OVERPASS_URL: z.string().url().default('https://overpass-api.de/api/interpreter'),

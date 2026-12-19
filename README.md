@@ -1,6 +1,6 @@
 # DevHunter AI
 
-Private, modular client acquisition platform. The application includes a responsive marketing site, branded authentication, Google sign-in, MongoDB Atlas persistence, Redis sessions, business discovery via OpenStreetMap Overpass, owner-scoped leads and contacts, website inspection, OpenRouter research and reply assistance, BullMQ jobs, SMTP/Gmail email services, Gmail synchronization, campaigns, workspace analytics, activity, notifications, integrations, and account settings. Metrics are sourced from stored records; delivery/open/bounce and several business outcomes are explicitly unavailable unless a provider reports them.
+Multi-user, modular client acquisition platform. The application includes a responsive marketing site, branded authentication, Google sign-in, MongoDB Atlas persistence, Redis sessions, business discovery via OpenStreetMap Overpass, owner-scoped leads and contacts, website inspection, OpenRouter research and reply assistance, BullMQ jobs, SMTP/Gmail email services, Gmail synchronization, campaigns, workspace analytics, activity, notifications, integrations, account settings and an initial subscription/usage data foundation. Metrics are sourced from stored records; delivery/open/bounce and several business outcomes are explicitly unavailable unless a provider reports them.
 
 ## Development plan
 
@@ -18,7 +18,7 @@ npm install
 npm run dev
 ```
 
-In Atlas, create a database user and allow network access from your development machine or deployed service. URL-encode special characters in the URI username and password. `/api/health` reports MongoDB readiness. Public registration is disabled by default; set `PUBLIC_REGISTRATION_ENABLED=true` to enable it. Passwords are hashed with bcrypt.
+In Atlas, create a database user and allow network access from your development machine or deployed service. URL-encode special characters in the URI username and password. `/api/health` reports MongoDB readiness. Public registration is enabled by default and can be disabled by setting `PUBLIC_REGISTRATION_ENABLED=false` or through the separate admin registration control. The admin setting stored in MongoDB overrides the environment default. Passwords are hashed with bcrypt.
 
 ## Security and integrations
 
@@ -60,6 +60,7 @@ The public landing page includes product sections and illustrative UI art, which
 - `GET /api/health` — MongoDB readiness
 - `POST /api/auth/login`, `/register`, `/logout`, `/forgot-password`, `/reset-password`
 - `GET /api/auth/me`
+- `GET /api/auth/config` â€” public registration availability
 - `GET /api/dashboard` — protected starter route
 - `GET /api/providers` — configured discovery/research provider status
 - `POST /api/discovery/search`, `POST /api/discovery/queue`
@@ -67,6 +68,7 @@ The public landing page includes product sections and illustrative UI art, which
 - `POST /api/businesses/:id/research`, `POST /api/businesses/:id/ai-research`, `GET /api/research/:businessId`
 - `GET /api/tasks`, `GET /api/activity`, `GET /api/automation/health`
 - `GET /api/email/status`, `/threads`, `/threads/:id`, `/analytics`
+- `GET /api/billing/current` â€” current owner subscription, recorded usage and billing history; no payment checkout is enabled
 - `GET /api/email/gmail/connect`, `/gmail/callback`; `POST /api/email/gmail/disconnect`, `/gmail/sync`
 - `GET /api/email/gmail/messages/:messageId/attachments/:attachmentId`
 - `POST /api/email/send`, `/drafts`, `/ai-reply`; `PATCH /api/email/threads/:id`
@@ -78,17 +80,17 @@ Run `npm test` for unit tests covering scoring, Overpass query construction and 
 
 ## Production architecture and Render
 
-The repository contains the customer Express application, a separate BullMQ worker process, and an isolated Super Admin application started by `npm run admin`. The Render Blueprint creates separate `devhunter-customer`, `devhunter-worker`, and `devhunter-admin` services. The admin service has separate credentials, a separate session cookie and Redis key prefix, independent login rate limiting, origin checks, an audit collection, and admin-only read APIs. It does not mount or use customer authentication and no admin route is exposed by the customer service. The admin console is currently read-only.
+The repository contains the customer Express application, a separate BullMQ worker process, and an isolated Super Admin application started by `npm run admin`. The Render Blueprint creates separate `devhunter-customer`, `devhunter-worker`, and `devhunter-admin` services. The admin service has separate credentials, a separate session cookie and Redis key prefix, independent login rate limiting, origin checks, an audit collection, and admin-only APIs. It does not mount or use customer authentication and no admin route is exposed by the customer service. The console manages registration availability and subscription plan names, prices, intervals, limits and features, and provides read-only customer/payment/usage records. There is no payment checkout or verified subscription activation yet.
 
 ### Deploy the customer app, worker, and admin console
 
 1. Push this repository to the configured GitHub repository when you are ready, then in Render select **New → Blueprint** and choose that repository. Render reads `render.yaml` and proposes the customer web, worker, and isolated admin services.
 2. Create MongoDB Atlas and Render Key Value/Redis services first. In Atlas create a database user and database; add the Render egress/network access according to your Atlas network policy. For initial setup you may temporarily permit broad access, then replace it with Render's supported static outbound IP configuration if your Render plan supports it.
 3. Set the same `MONGODB_URI` and `REDIS_URL` on both Render services. Set `APP_URL` on the customer service to its actual HTTPS URL (later `https://app.devhunter.ai`). Set the corresponding origin in `ALLOWED_ORIGINS` only if the browser frontend is served from a different origin. With the current single customer service, keep this same-origin and leave `ALLOWED_ORIGINS` empty.
-4. Add email, OpenRouter and Gmail variables only when configured. For sign-in, use `GOOGLE_AUTH_CLIENT_ID`, `GOOGLE_AUTH_CLIENT_SECRET`, and `GOOGLE_AUTH_REDIRECT_URI` (or reuse the Gmail OAuth client credentials). Keep `PUBLIC_REGISTRATION_ENABLED=false` until ready to accept public accounts. Website inspection stays disabled by default.
+4. Add email, OpenRouter and Gmail variables only when configured. For sign-in, use `GOOGLE_AUTH_CLIENT_ID`, `GOOGLE_AUTH_CLIENT_SECRET`, and `GOOGLE_AUTH_REDIRECT_URI` (or reuse the Gmail OAuth client credentials). Public registration is enabled by default in the Blueprint; set it false in Render or in the admin console if you want to close sign-ups. Website inspection stays disabled by default.
 5. After deploy, verify `/api/health` is HTTP 200 and reports both database and Redis `ok: true`. Verify customer login, logout, and one worker job. Render health checks should fail while either required dependency is unhealthy.
 
-The blueprint generates separate `SESSION_SECRET` and `ADMIN_SESSION_SECRET` values. Set `ADMIN_APP_URL` to the admin service's HTTPS origin, set `ADMIN_EMAIL`, and store a bcrypt hash in `ADMIN_PASSWORD_HASH`. Generate a hash locally with `node -e "require('bcryptjs').hash(process.stdin.isTTY ? 'replace-this-temporary-password' : require('fs').readFileSync(0,'utf8').trim(), 12).then(console.log)"`; use a strong one-time password, then change it before granting anyone access. Never put the plaintext password in Render configuration or GitHub. The admin console is available only on its own service origin, such as `https://control.devhunter.ai`; its session secret must not be reused. The console currently provides read-only overview, customer list, recent errors and audit records. Render service pricing and availability can change; select plans for the uptime you need.
+The blueprint generates separate `SESSION_SECRET` and `ADMIN_SESSION_SECRET` values. Set `ADMIN_APP_URL` to the admin service's HTTPS origin, set `ADMIN_EMAIL`, and store a bcrypt hash in `ADMIN_PASSWORD_HASH`. Generate a hash locally with `node -e "require('bcryptjs').hash(process.stdin.isTTY ? 'replace-this-temporary-password' : require('fs').readFileSync(0,'utf8').trim(), 12).then(console.log)"`; use a strong one-time password, then change it before granting anyone access. Never put the plaintext password in Render configuration or GitHub. The admin console is available only on its own service origin, such as `https://control.devhunter.ai`; its session secret must not be reused. Render service pricing and availability can change; select plans for the uptime you need.
 
 ### MongoDB Atlas setup
 
@@ -112,7 +114,7 @@ For optional Gmail push notifications, create a Pub/Sub topic in the same Google
 
 ### Environment variables for Render
 
-Customer web needs `NODE_ENV=production`, `MONGODB_URI`, `REDIS_URL`, generated `SESSION_SECRET`, `SESSION_COOKIE_NAME`, `PORT` supplied by Render, `TRUST_PROXY=true`, `APP_URL`, and `PUBLIC_REGISTRATION_ENABLED=false`; `ALLOWED_ORIGINS` is optional. Worker needs `NODE_ENV`, `MONGODB_URI`, `REDIS_URL`, and `SESSION_SECRET` (same app session secret for unsubscribe URL verification); OpenRouter is needed only for AI jobs. Both web and worker need Gmail client ID/secret, redirect URI and token encryption key for connected Gmail access and scheduled sync. Google sign-in client credentials can be shared with Gmail OAuth or configured separately on the customer web. Gmail Pub/Sub, SMTP and website research are optional. The admin service needs `ADMIN_SESSION_SECRET`, `ADMIN_APP_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD_HASH`, `MONGODB_URI`, and `REDIS_URL`. Keep `.env` ignored by Git; configure secrets through Render's environment settings.
+Customer web needs `NODE_ENV=production`, `MONGODB_URI`, `REDIS_URL`, generated `SESSION_SECRET`, `SESSION_COOKIE_NAME`, `PORT` supplied by Render, `TRUST_PROXY=true`, `APP_URL`, and `PUBLIC_REGISTRATION_ENABLED` (default true); `ALLOWED_ORIGINS` is optional. Worker needs `NODE_ENV`, `MONGODB_URI`, `REDIS_URL`, and `SESSION_SECRET` (same app session secret for unsubscribe URL verification); OpenRouter is needed only for AI jobs. Both web and worker need Gmail client ID/secret, redirect URI and token encryption key for connected Gmail access and scheduled sync. Google sign-in client credentials can be shared with Gmail OAuth or configured separately on the customer web. Gmail Pub/Sub, SMTP and website research are optional. The admin service needs `ADMIN_SESSION_SECRET`, `ADMIN_APP_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD_HASH`, `MONGODB_URI`, and `REDIS_URL`. Keep `.env` ignored by Git; configure secrets through Render's environment settings.
 
 ### Domains and DNS
 
@@ -130,7 +132,7 @@ Attach `www.devhunter.ai` to the public landing-page deployment only after decid
 - [ ] Gmail key backed up securely; OAuth connect and sync tested.
 - [ ] Custom domain DNS and HTTPS verified.
 - [ ] Logs checked for errors; restore procedure documented.
-- [ ] Admin platform remains separate and undeployed until independently implemented.
+- [ ] Admin service is deployed separately; registration and plan admin screens work against the production database.
 
 ## Troubleshooting
 
@@ -143,4 +145,4 @@ Attach `www.devhunter.ai` to the public landing-page deployment only after decid
 
 ## Remaining work and limits
 
-The admin console is read-only. Discovery uses OpenStreetMap and does not provide global completeness, business size, social enrichment, or contact verification. Website analysis is HTTP-based and does not execute JavaScript in a browser. Delivery, bounce, open and meeting outcomes require provider callbacks or integrations and are not inferred. Gmail Pub/Sub and OAuth must be configured and verified in Google Cloud; automated tests mock provider responses. Review privacy, consent, unsubscribe and applicable outreach rules before sending campaigns.
+The admin console can manage plan metadata and registration availability, but does not include payment checkout, signed payment webhooks, subscription activation/cancellation workflows, invoices or plan-based feature gates. Usage records have schemas and read APIs but are not yet emitted by discovery/AI operations, so quota enforcement is not active. There is no email verification flow or workspace membership/team collaboration yet; current data isolation is per user account. Discovery uses OpenStreetMap and does not provide global completeness, business size, social enrichment, or contact verification. Website analysis is HTTP-based and does not execute JavaScript in a browser. Delivery, bounce, open and meeting outcomes require provider callbacks or integrations and are not inferred. Gmail Pub/Sub and OAuth must be configured and verified in Google Cloud; automated tests mock provider responses. The supplied prompt requested Supabase, but this repository intentionally remains on MongoDB Atlas/Mongoose per the user's earlier database decision. Review privacy, consent, unsubscribe and applicable outreach rules before sending campaigns.
