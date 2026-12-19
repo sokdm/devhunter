@@ -20,8 +20,6 @@ const schema = z.object({
   SMTP_USER: z.string().optional(), SMTP_PASS: z.string().optional(), EMAIL_FROM_NAME: z.string().default('DevHunter AI'), EMAIL_FROM_ADDRESS: z.string().email().optional()
   ,EMAIL_REPLY_TO: z.string().email().optional(),
   GMAIL_CLIENT_ID: z.string().optional(), GMAIL_CLIENT_SECRET: z.string().optional(), GMAIL_REDIRECT_URI: z.string().url().optional(), GMAIL_TOKEN_ENCRYPTION_KEY: z.string().optional(), GMAIL_PUBSUB_TOPIC: z.string().optional(), GMAIL_PUBSUB_VERIFICATION_TOKEN: z.string().optional(), GMAIL_SYNC_INTERVAL_MINUTES: z.coerce.number().int().min(2).max(1440).default(10),
-  GOOGLE_AUTH_REDIRECT_URI: z.string().url().optional(),
-  GOOGLE_AUTH_CLIENT_ID: z.string().optional(), GOOGLE_AUTH_CLIENT_SECRET: z.string().optional(),
   UNSUBSCRIBE_BASE_URL: z.string().url().optional(), EMAIL_MAX_DAILY_SENDS: z.coerce.number().int().positive().default(100)
 });
 const result = schema.safeParse(process.env);

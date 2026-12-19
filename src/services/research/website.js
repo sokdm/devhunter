@@ -8,7 +8,7 @@ const env = require('../../config/env');
 
 function isPublicIp(ip) {
   if (net.isIPv4(ip)) { const [a,b]=ip.split('.').map(Number); return !(a===10||a===127||a===0||a>=224||(a===169&&b===254)||(a===172&&b>=16&&b<=31)||(a===192&&b===168)||(a===100&&b>=64&&b<=127)); }
-  if (net.isIPv6(ip)) { const s=ip.toLowerCase(); return s==='::1'||s==='::'||!(s.startsWith('fc')||s.startsWith('fd')||s.startsWith('fe80:')||s.startsWith('ff')||s.startsWith('::ffff:127.')||s.startsWith('::ffff:10.')||s.startsWith('::ffff:192.168.')); }
+  if (net.isIPv6(ip)) { const s=ip.toLowerCase(); if(s==='::1'||s==='::'||s==='0:0:0:0:0:0:0:1'||s==='0:0:0:0:0:0:0:0')return false; return !(s.startsWith('fc')||s.startsWith('fd')||s.startsWith('fe80:')||s.startsWith('ff')||s.startsWith('::ffff:127.')||s.startsWith('::ffff:10.')||s.startsWith('::ffff:192.168.')||s.startsWith('::ffff:169.254.')||/^::ffff:172\.(1[6-9]|2\d|3[01])\./.test(s)); }
   return false;
 }
 async function validateUrl(value) {

@@ -16,7 +16,10 @@ services:
       - key: SESSION_COOKIE_NAME
         value: devhunter.sid
       - key: SESSION_SECRET
-        generateValue: true
+        fromService:
+          type: web
+          name: devhunter-customer
+          envVarKey: SESSION_SECRET
       - key: PUBLIC_REGISTRATION_ENABLED
         value: "true"
       - key: APP_URL
@@ -33,12 +36,6 @@ services:
         sync: false
       - key: GMAIL_REDIRECT_URI
         sync: false
-      - key: GOOGLE_AUTH_CLIENT_ID
-        sync: false
-      - key: GOOGLE_AUTH_CLIENT_SECRET
-        sync: false
-      - key: GOOGLE_AUTH_REDIRECT_URI
-        sync: false
       - key: GMAIL_TOKEN_ENCRYPTION_KEY
         sync: false
 
@@ -52,7 +49,10 @@ services:
       - key: NODE_ENV
         value: production
       - key: SESSION_SECRET
-        generateValue: true
+        fromService:
+          type: web
+          name: devhunter-customer
+          envVarKey: SESSION_SECRET
       - key: MONGODB_URI
         sync: false
       - key: REDIS_URL
