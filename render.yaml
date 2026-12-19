@@ -33,6 +33,12 @@ services:
         sync: false
       - key: GMAIL_REDIRECT_URI
         sync: false
+      - key: GOOGLE_AUTH_CLIENT_ID
+        sync: false
+      - key: GOOGLE_AUTH_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_AUTH_REDIRECT_URI
+        sync: false
       - key: GMAIL_TOKEN_ENCRYPTION_KEY
         sync: false
 
@@ -45,6 +51,8 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      - key: SESSION_SECRET
+        generateValue: true
       - key: MONGODB_URI
         sync: false
       - key: REDIS_URL
@@ -64,4 +72,29 @@ services:
       - key: GMAIL_REDIRECT_URI
         sync: false
       - key: GMAIL_TOKEN_ENCRYPTION_KEY
+        sync: false
+
+  - type: web
+    name: devhunter-admin
+    runtime: node
+    plan: starter
+    buildCommand: npm ci
+    startCommand: npm run admin
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "true"
+      - key: ADMIN_SESSION_SECRET
+        generateValue: true
+      - key: ADMIN_APP_URL
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD_HASH
+        sync: false
+      - key: MONGODB_URI
+        sync: false
+      - key: REDIS_URL
         sync: false

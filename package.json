@@ -6,6 +6,7 @@
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
+    "admin": "node src/admin-server.js",
     "dev": "node --watch src/server.js",
     "worker": "node src/workers/index.js",
     "test": "node --test"
@@ -21,6 +22,7 @@
     "express": "^4.21.2",
     "express-rate-limit": "^7.5.0",
     "express-session": "^1.18.1",
+    "google-auth-library": "^11.4.1",
     "googleapis": "^144.0.0",
     "helmet": "^8.0.0",
     "ioredis": "^5.4.2",
