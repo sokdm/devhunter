@@ -6,6 +6,7 @@ const userSchema = new mongoose.Schema({
   pictureUrl: { type: String, trim: true },
   fullName: { type: String, trim: true, maxlength: 120 },
   companyName: { type: String, trim: true, maxlength: 160 },
+  aiReplyMode: { type: String, enum: ['review', 'auto_send'], default: 'review' },
   passwordResetTokenHash: { type: String, select: false },
   passwordResetExpiresAt: { type: Date, select: false }
 }, { timestamps: true, versionKey: false });

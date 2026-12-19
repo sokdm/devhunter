@@ -73,14 +73,15 @@ The public landing page includes product sections and illustrative UI art, which
 - `GET /api/billing/current` â€” current owner subscription, recorded usage and billing history; no payment checkout is enabled
 - `GET /api/email/gmail/connect`, `/gmail/callback`; `POST /api/email/gmail/disconnect`, `/gmail/sync`
 - `GET /api/email/gmail/messages/:messageId/attachments/:attachmentId`
-- `POST /api/email/send`, `/drafts`, `/ai-reply`; `PATCH /api/email/threads/:id`
+- `POST /api/email/send`, `/drafts`, `/ai-reply`; `GET /api/email/threads/:id/ai-response`; `PATCH /api/email/threads/:id`
+- `GET/PATCH /api/settings/ai-reply` (`review` or `auto_send`)
 - `POST /api/webhooks/gmail/pubsub` (optional Pub/Sub push)
 
 Discovery currently uses OpenStreetMap Overpass without API credentials and includes attribution in its results; coverage varies and public endpoint policies must be respected. Set `WEBSITE_RESEARCH_ENABLED=true` only after reviewing outbound network access for your deployment. Website inspection blocks non-public DNS results, pins the validated address for the request, limits redirects, response bytes and time. AI reports require `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`; these are backend-only. No contact verification service is configured, so discovered contact details are treated as unverified. Business size and social profile enrichment are not implemented.
 
-AI reply generation saves the generated reply as a draft and records an activity event; it never sends without an explicit Send action. Overpass discovery has a configurable timeout (`OVERPASS_TIMEOUT_MS`, default 20 seconds) and returns a recoverable timeout message when the public endpoint is slow.
+AI replies are stored separately from email drafts. The account setting at **Settings → AI reply sending** defaults to **Review every reply**. For a matched new prospect reply, the background worker prepares an AI response and places it in the Gmail conversation editor for review; sending still requires the user to click **Review & send** and confirm. **Automatically send** is an explicit opt-in. It operates only when Gmail is connected and only for a known contact replying in the exact Gmail thread that contains an earlier message you sent. It uses suppression checks, the daily send cap, idempotency, activity logging and the Gmail sending path. Manually generated replies always remain unsent in the editor. The worker, Redis, OpenRouter and Gmail must be configured for background response generation. Overpass discovery has a configurable timeout (`OVERPASS_TIMEOUT_MS`, default 20 seconds) and returns a recoverable timeout message when the public endpoint is slow.
 
-Run `npm test` for unit tests covering scoring, Overpass query construction and website inspection helpers.
+Run `npm test` for unit tests covering scoring, Overpass query construction, website inspection helpers and AI reply defaults/idempotency.
 
 ## Production architecture and Render
 
