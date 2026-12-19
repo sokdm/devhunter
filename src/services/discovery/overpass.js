@@ -19,9 +19,9 @@ async function discover({ category, city, region, country, limit }) {
   const controller=new AbortController(); const timer=setTimeout(()=>controller.abort(),env.OVERPASS_TIMEOUT_MS);
   try {
     const response=await fetch(env.OVERPASS_URL,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded','user-agent':USER_AGENT},body:new URLSearchParams({data:buildQuery({category,city,region,country,limit})}),signal:controller.signal});
-    if(!response.ok) { const e=new Error(`OpenStreetMap Overpass returned HTTP ${response.status}`);e.status=502;throw e; }
+    if(!response.ok) { const e=new Error('Business listings are temporarily unavailable. Please try again in a moment.');e.status=502;throw e; }
     const data=await response.json();
     return (data.elements||[]).filter(x=>x.tags?.name).map(x=>({source:'openstreetmap',sourceId:`${x.type}/${x.id}`,name:x.tags.name,category,country,region,city,location:[x.tags['addr:street'],x.tags['addr:city']||city,x.tags['addr:country']||country].filter(Boolean).join(', '),websiteUrl:x.tags.website||null,websiteAvailability:x.tags.website?'available':'missing',phone:x.tags.phone||x.tags['contact:phone']||null,email:x.tags.email||x.tags['contact:email']||null,coordinates:x.lat?{lat:x.lat,lon:x.lon}:x.center||null,attribution:'© OpenStreetMap contributors',sourceUrl:`https://www.openstreetmap.org/${x.type}/${x.id}`,discoveredAt:new Date()}));
-  } catch(error) { if(error.name==='AbortError'){const timeout=new Error('OpenStreetMap search timed out. Try a smaller area or retry in a moment.');timeout.status=504;throw timeout;} throw error; } finally { clearTimeout(timer); }
+  } catch(error) { if(error.name==='AbortError'){const timeout=new Error('This search is taking longer than expected. Try a nearby city or retry in a moment.');timeout.status=504;throw timeout;} throw error; } finally { clearTimeout(timer); }
 }
 module.exports={discover,categories,buildQuery};

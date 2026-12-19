@@ -48,6 +48,9 @@ app.use('/api/health', healthRoutes);
 app.use('/api/webhooks', express.json({limit:'64kb'}), gmailPubSubRoutes);
 app.use('/api/email/unsubscribe',rateLimit({windowMs:15*60*1000,limit:20,standardHeaders:'draft-7',legacyHeaders:false}),emailUnsubscribeRoutes);
 app.use('/api', (req,res,next) => redis.status === 'ready' ? sessionMiddleware(req,res,next) : res.status(503).json({error:{code:'SESSION_STORE_UNAVAILABLE',message:'API session store is unavailable.'}}));
+// The deployed Render environment used /api/gmail/callback. Keep that exact
+// OAuth redirect working while the canonical endpoint remains /api/email/gmail/callback.
+app.get('/api/gmail/callback', requireAuth, emailRoutes.gmailCallbackHandler);
 app.use('/api', requireAuth, discoveryRoutes);
 app.use('/api/settings', requireAuth, settingsRoutes);
 app.use('/api', requireAuth, workspaceRoutes);

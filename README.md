@@ -36,6 +36,8 @@ Incremental sync uses Gmail `history.list` and stores a `historyId` checkpoint; 
 
 Gmail OAuth configuration is checked by the customer web service at `/api/email/status`; it reports the names of missing/invalid settings, never their values. Set `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REDIRECT_URI`, and `GMAIL_TOKEN_ENCRYPTION_KEY` on the **customer web service** (and the OAuth/token settings on the worker for scheduled sync). The token encryption key must decode from base64 or hex to exactly 32 bytes. API responses are marked `no-store` so a cached status cannot keep showing an old provider configuration after a redeploy. After OAuth returns to the app, the frontend restores the authenticated session and opens Inbox.
 
+The customer app also accepts the earlier deployed Gmail redirect path `/api/gmail/callback` for OAuth clients already configured with it. Keep the Render `GMAIL_REDIRECT_URI` and Google Cloud authorized redirect URI identical. To switch to the canonical `/api/email/gmail/callback` path later, update both values together.
+
 Google sign-in is a separate OAuth flow from Gmail mailbox authorization. It can use the same Google OAuth client ID/secret, or its own `GOOGLE_AUTH_CLIENT_ID` and `GOOGLE_AUTH_CLIENT_SECRET`; it requires a second authorized redirect URI and `GOOGLE_AUTH_REDIRECT_URI` (for example `https://YOUR-APP.onrender.com/api/auth/google/callback`). Add both redirect URIs to the Google OAuth client in Google Cloud Console:
 
 - Gmail mailbox connection: `https://YOUR-APP.onrender.com/api/email/gmail/callback` (this exact path matters; `/api/gmail/callback` is incorrect).
