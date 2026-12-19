@@ -23,7 +23,10 @@ const { requireAuth } = require('./middleware/auth');
 const app = express();
 app.locals.cookieName = env.SESSION_COOKIE_NAME;
 app.disable('x-powered-by');
-if(env.TRUST_PROXY)app.set('trust proxy',1);
+// Render terminates TLS at its ingress and forwards X-Forwarded-Proto.
+// Production must trust that ingress so secure session cookies are emitted
+// for HTTPS requests even if an older service is missing TRUST_PROXY=true.
+if(env.TRUST_PROXY||env.NODE_ENV==='production')app.set('trust proxy',1);
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(pinoHttp({ logger }));
 const allowedOrigins=new Set([new URL(env.APP_URL).origin,...env.ALLOWED_ORIGINS.split(',').map(x=>x.trim()).filter(Boolean).map(x=>new URL(x).origin)]);
@@ -35,7 +38,7 @@ app.locals.redis = redis;
 redis.on('error', err => logger.warn({ err }, 'Redis connection error'));
 redis.on('ready', async () => { try { const info=await redis.info('memory'); const policy=info.match(/(?:^|\r?\n)maxmemory_policy:([^\r\n]+)/)?.[1]?.trim(); if(policy&&policy!=='noeviction')logger.warn({policy},'Redis maxmemory policy should be noeviction for BullMQ reliability'); } catch(err) { logger.warn({err},'Unable to verify Redis eviction policy'); } });
 redis.connect().catch(err => logger.warn({ err }, 'Redis unavailable; session store will remain unavailable'));
-const sessionConfig = { name: env.SESSION_COOKIE_NAME, secret: env.SESSION_SECRET || 'development-only-change-this-session-secret', resave: false, saveUninitialized: false, rolling: true, cookie: { httpOnly: true, sameSite: 'lax', secure: env.NODE_ENV === 'production', maxAge: 1000 * 60 * 60 * 24 * 7 } };
+const sessionConfig = { name: env.SESSION_COOKIE_NAME, secret: env.SESSION_SECRET || 'development-only-change-this-session-secret', resave: false, saveUninitialized: false, rolling: true, proxy: env.NODE_ENV === 'production', cookie: { httpOnly: true, sameSite: 'lax', secure: env.NODE_ENV === 'production', path: '/', maxAge: 1000 * 60 * 60 * 24 * 7 } };
 const sessionMiddleware = session({ ...sessionConfig, store: new RedisStore({ client: redis }), unset: 'destroy' });
 app.use('/api/auth', (req, res, next) => redis.status === 'ready' ? sessionMiddleware(req, res, next) : res.status(503).json({ error: { code: 'SESSION_STORE_UNAVAILABLE', message: 'Authentication is temporarily unavailable because the session store is offline.' } }));
 app.use('/api/auth', rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: 'draft-7', legacyHeaders: false }), authRoutes);
