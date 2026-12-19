@@ -22,6 +22,7 @@ const { notFound, errorHandler } = require('./middleware/errors');
 const { requireAuth } = require('./middleware/auth');
 const app = express();
 app.locals.cookieName = env.SESSION_COOKIE_NAME;
+app.set('etag', false);
 app.disable('x-powered-by');
 // Render terminates TLS at its ingress and forwards X-Forwarded-Proto.
 // Production must trust that ingress so secure session cookies are emitted
@@ -29,6 +30,7 @@ app.disable('x-powered-by');
 if(env.TRUST_PROXY||env.NODE_ENV==='production')app.set('trust proxy',1);
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(pinoHttp({ logger }));
+app.use('/api', (_req,res,next)=>{res.setHeader('Cache-Control','no-store, max-age=0');res.setHeader('Pragma','no-cache');next();});
 const allowedOrigins=new Set([new URL(env.APP_URL).origin,...env.ALLOWED_ORIGINS.split(',').map(x=>x.trim()).filter(Boolean).map(x=>new URL(x).origin)]);
 app.use((req,res,next)=>{const origin=req.get('origin');if(origin&&allowedOrigins.has(origin)){res.setHeader('Access-Control-Allow-Origin',origin);res.setHeader('Vary','Origin');res.setHeader('Access-Control-Allow-Credentials','true');res.setHeader('Access-Control-Allow-Headers','Content-Type,X-Requested-With');res.setHeader('Access-Control-Allow-Methods','GET,POST,PATCH,DELETE,OPTIONS');if(req.method==='OPTIONS')return res.sendStatus(204);}else if(origin&&req.path.startsWith('/api'))return res.status(403).json({error:{code:'ORIGIN_NOT_ALLOWED',message:'Request origin is not allowed'}});next();});
 app.use(express.json({ limit: '100kb' }));

@@ -34,6 +34,8 @@ Sessions use Redis and HttpOnly, SameSite=Lax cookies, with Secure cookies in pr
 
 Incremental sync uses Gmail `history.list` and stores a `historyId` checkpoint; expired checkpoints fall back to a full deduplicated scan. A BullMQ scheduled sync is the fallback and requires the worker process. Optional push notifications require a Pub/Sub topic granting Gmail publish access, an HTTPS push subscription to `/api/webhooks/gmail/pubsub?token=...`, and `GMAIL_PUBSUB_TOPIC` plus a long random `GMAIL_PUBSUB_VERIFICATION_TOKEN`. The endpoint uses this shared verification token; deploy behind HTTPS and a trusted ingress. Pub/Sub watches are renewed during sync. Without a configured topic, scheduled incremental sync remains active.
 
+Gmail OAuth configuration is checked by the customer web service at `/api/email/status`; it reports the names of missing/invalid settings, never their values. Set `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REDIRECT_URI`, and `GMAIL_TOKEN_ENCRYPTION_KEY` on the **customer web service** (and the OAuth/token settings on the worker for scheduled sync). The token encryption key must decode from base64 or hex to exactly 32 bytes. API responses are marked `no-store` so a cached status cannot keep showing an old provider configuration after a redeploy. After OAuth returns to the app, the frontend restores the authenticated session and opens Inbox.
+
 Google sign-in is a separate OAuth flow from Gmail mailbox authorization. It can use the same Google OAuth client ID/secret, or its own `GOOGLE_AUTH_CLIENT_ID` and `GOOGLE_AUTH_CLIENT_SECRET`; it requires a second authorized redirect URI and `GOOGLE_AUTH_REDIRECT_URI` (for example `https://YOUR-APP.onrender.com/api/auth/google/callback`). Add both redirect URIs to the Google OAuth client in Google Cloud Console:
 
 - Gmail mailbox connection: `https://YOUR-APP.onrender.com/api/email/gmail/callback` (this exact path matters; `/api/gmail/callback` is incorrect).
@@ -75,6 +77,8 @@ The public landing page includes product sections and illustrative UI art, which
 - `POST /api/webhooks/gmail/pubsub` (optional Pub/Sub push)
 
 Discovery currently uses OpenStreetMap Overpass without API credentials and includes attribution in its results; coverage varies and public endpoint policies must be respected. Set `WEBSITE_RESEARCH_ENABLED=true` only after reviewing outbound network access for your deployment. Website inspection blocks non-public DNS results, pins the validated address for the request, limits redirects, response bytes and time. AI reports require `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`; these are backend-only. No contact verification service is configured, so discovered contact details are treated as unverified. Business size and social profile enrichment are not implemented.
+
+AI reply generation saves the generated reply as a draft and records an activity event; it never sends without an explicit Send action. Overpass discovery has a configurable timeout (`OVERPASS_TIMEOUT_MS`, default 20 seconds) and returns a recoverable timeout message when the public endpoint is slow.
 
 Run `npm test` for unit tests covering scoring, Overpass query construction and website inspection helpers.
 

@@ -11,7 +11,7 @@ const schema = z.object({
   PUBLIC_REGISTRATION_ENABLED: z.enum(['true', 'false']).default('true').transform(v => v === 'true'),
   MONGODB_URI: z.string().optional(), REDIS_URL: z.string().default('redis://localhost:6379'),
   OPENROUTER_API_KEY: z.string().optional(), OPENROUTER_MODEL: z.string().optional(),
-  OVERPASS_URL: z.string().url().default('https://overpass-api.de/api/interpreter'),
+  OVERPASS_URL: z.string().url().default('https://overpass-api.de/api/interpreter'), OVERPASS_TIMEOUT_MS: z.coerce.number().int().min(5000).max(60000).default(20000),
   USER_AGENT: z.string().default('DevHunterAI/0.1 (business discovery; contact the application owner for usage details)'),
   WEBSITE_RESEARCH_ENABLED: z.enum(['true','false']).default('false').transform(v => v === 'true'),
   WEBSITE_MAX_BYTES: z.coerce.number().int().positive().max(5_000_000).default(2_000_000),
