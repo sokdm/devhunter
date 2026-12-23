@@ -1,0 +1,47 @@
+"use client";
+import { useEffect, useState } from "react";
+import { AdminShell } from "@/components/AdminShell";
+import { adminLearningApi } from "@/lib/api";
+
+export default function AdminQuizzesPage() {
+  const [queue, setQueue] = useState<{ id: string; type: string; subject: string; topic: string; difficulty: string; stem: string; options: string[]; correctAnswer: string | string[]; explanation?: string }[]>([]);
+  const [quizzes, setQuizzes] = useState<{ id: string; title: string; subject: string; status: string; type: string }[]>([]);
+  const [message, setMessage] = useState("");
+  async function load() {
+    try { setQueue(await adminLearningApi.reviewQueue()); setQuizzes((await adminLearningApi.quizzes()).data); } catch { setMessage("Failed to load quiz data. Sign in as admin."); }
+  }
+  useEffect(() => { load(); }, []);
+  async function decide(id: string, decision: "publish" | "reject") {
+    await adminLearningApi.reviewQuestion(id, decision);
+    setMessage(`Question ${decision === "publish" ? "published" : "rejected"}.`);
+    load();
+  }
+  return (
+    <AdminShell>
+      <h1 className="text-2xl font-extrabold">Quizzes &amp; questions</h1>
+      <p className="mt-1 text-sm text-white/70">AI-generated questions stay as drafts until a reviewer approves them here. Nothing AI-generated becomes official material without review.</p>
+      {message && <p className="mt-4 rounded-xl bg-amber-950 px-4 py-3 text-sm text-amber-200">{message}</p>}
+      <h2 className="mt-8 text-lg font-bold">Review queue ({queue.length})</h2>
+      <div className="mt-3 space-y-3">
+        {queue.map((q) => (
+          <div key={q.id} className="rounded-2xl border border-white/10 bg-white/5 p-5">
+            <p className="text-sm text-white/60">{q.subject} · {q.topic} · {q.type} · {q.difficulty}</p>
+            <p className="mt-2 font-semibold">{q.stem}</p>
+            {q.options?.length > 0 && <p className="mt-2 text-sm text-white/70">Options: {q.options.join(" · ")}</p>}
+            <p className="mt-1 text-sm">Answer: {Array.isArray(q.correctAnswer) ? q.correctAnswer.join(", ") : q.correctAnswer}</p>
+            {q.explanation && <p className="mt-1 text-sm text-white/60">Explanation: {q.explanation}</p>}
+            <div className="mt-4 flex gap-2">
+              <button onClick={() => decide(q.id, "publish")} className="rounded-full bg-emerald-600 px-4 py-2 text-sm font-semibold">Approve &amp; publish</button>
+              <button onClick={() => decide(q.id, "reject")} className="rounded-full bg-red-600 px-4 py-2 text-sm font-semibold">Reject</button>
+            </div>
+          </div>
+        ))}
+        {!queue.length && <p className="text-white/60">No drafts awaiting review.</p>}
+      </div>
+      <h2 className="mt-10 text-lg font-bold">Published quizzes</h2>
+      <div className="mt-3 space-y-2">
+        {quizzes.map((q) => <p key={q.id} className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm"><span className="font-semibold">{q.title}</span> — {q.subject} · {q.type} · {q.status}</p>)}
+      </div>
+    </AdminShell>
+  );
+}

@@ -1,0 +1,71 @@
+"use client";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { AppShell } from "@/components/layout";
+import { Avatar, Badge, Button, Card, EmptyState, Input, Select } from "@/components/ui";
+import { communityApi, type GroupData } from "@/lib/community";
+import { Compass, Search, Users } from "lucide-react";
+
+export default function DiscoverPage() {
+  const [students, setStudents] = useState<any[]>([]);
+  const [groups, setGroups] = useState<GroupData[]>([]);
+  const [q, setQ] = useState("");
+  const [subject, setSubject] = useState("");
+  const [country, setCountry] = useState("");
+  const [interest, setInterest] = useState("");
+  const [error, setError] = useState("");
+
+  const load = () => {
+    communityApi.discoverStudents({ ...(q ? { q } : {}), ...(subject ? { subject } : {}), ...(country ? { country } : {}), ...(interest ? { interest } : {}) })
+      .then(setStudents).catch(() => setError("Sign in to discover students."));
+    communityApi.discoverGroups({ ...(subject ? { subject } : {}) }).then(setGroups).catch(() => {});
+  };
+  useEffect(load, []);
+
+  return (
+    <AppShell>
+      <h1 className="flex items-center gap-2 text-2xl font-extrabold"><Compass size={24} /> Discover students</h1>
+      <p className="mt-1 text-sm text-ink-700/75 dark:text-mist-200">Find learners by subject, interest, country and level. Private profile information stays hidden — only public social profiles appear.</p>
+      {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-200">{error}</p>}
+      <Card className="mt-6">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="relative"><Search className="absolute left-3 top-2.5 text-ink-700/50" size={16} /><Input className="pl-9" placeholder="Name or username…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+          <Input placeholder="Subject (e.g. Mathematics)" value={subject} onChange={(e) => setSubject(e.target.value)} />
+          <Input placeholder="Country (e.g. Nigeria)" value={country} onChange={(e) => setCountry(e.target.value)} />
+          <Input placeholder="Interest (e.g. Robotics)" value={interest} onChange={(e) => setInterest(e.target.value)} />
+          <Button onClick={load}>Search</Button>
+        </div>
+      </Card>
+      <div className="mt-6 grid gap-6 lg:grid-cols-3">
+        <Card className="lg:col-span-2">
+          <h2 className="font-bold">Students ({students.length})</h2>
+          {students.length === 0 ? <EmptyState title="No students match" body="Try clearing filters, or check back after more students sign up." /> : (
+            <ul className="mt-3 divide-y divide-mist-100 dark:divide-ink-800">
+              {students.map((s) => (
+                <li key={s.id} className="flex items-center gap-3 py-3">
+                  <Avatar name={s.displayName} src={s.avatar ?? undefined} size={40} />
+                  <span className="min-w-0 flex-1">
+                    <Link href={`/students/${s.id}`} className="block truncate font-semibold hover:underline">{s.displayName}</Link>
+                    <span className="text-xs text-ink-700/60 dark:text-mist-200">@{s.username} · Level {s.level} · {s.xp} XP · streak {s.streak}{s.country ? ` · ${s.country}` : ""}</span>
+                    {(s.interests ?? []).length > 0 && <span className="mt-1 flex flex-wrap gap-1">{s.interests.map((i: string) => <Badge key={i} tone="neutral">{i}</Badge>)}</span>}
+                  </span>
+                  <Button variant="ghost" onClick={async () => { await communityApi.sendFriendRequest(s.username).catch((e) => setError(e.message)); }}>Add friend</Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+        <Card>
+          <h2 className="flex items-center gap-2 font-bold"><Users size={18} /> Public groups</h2>
+          {groups.length === 0 ? <EmptyState title="No groups yet" body="Public groups appear here." /> : (
+            <ul className="mt-3 space-y-2">
+              {groups.map((g) => (
+                <li key={g._id}><Link href={`/groups/${g._id}`} className="block rounded-xl border border-mist-200 p-3 hover:bg-mist-50 dark:border-ink-700 dark:hover:bg-ink-800"><p className="font-semibold">{g.name}</p><p className="text-xs text-ink-700/60 dark:text-mist-200">{g.memberCount} members · {g.category}</p></Link></li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
+    </AppShell>
+  );
+}

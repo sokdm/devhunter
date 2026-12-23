@@ -1,0 +1,109 @@
+import { Router } from "express";
+import { requireAuth } from "../middleware/auth.js";
+import type { Request } from "express";
+import { validateBody } from "../middleware/validate.js";
+import { send } from "../utils/response.js";
+import { channelCreateSchema, channelUpdateSchema, messageCreateSchema, pollCreateSchema, reactionSchema } from "@nexora/shared";
+import * as chat from "../services/chatService.js";
+import { loadMe } from "../services/communityHelpers.js";
+
+const router = Router();
+router.use(requireAuth);
+
+router.get("/channels", async (_req: Request, res, next) => {
+  try { send(res, await chat.listChannels()); } catch (e) { next(e); }
+});
+
+router.post("/channels", validateBody(channelCreateSchema), async (req: Request, res, next) => {
+  try { send(res, await chat.createChannel(await loadMe(req.user!.id), req.body), 201); } catch (e) { next(e); }
+});
+
+router.patch("/channels/:id", validateBody(channelUpdateSchema), async (req: Request, res, next) => {
+  try { send(res, await chat.updateChannel(await loadMe(req.user!.id), req.params.id, req.body)); } catch (e) { next(e); }
+});
+
+router.post("/channels/:id/moderators", async (req: Request, res, next) => {
+  try { send(res, await chat.addModerator(await loadMe(req.user!.id), req.params.id, String(req.body?.username ?? ""))); } catch (e) { next(e); }
+});
+
+router.delete("/channels/:id/moderators/:username", async (req: Request, res, next) => {
+  try { send(res, await chat.removeModerator(await loadMe(req.user!.id), req.params.id, req.params.username)); } catch (e) { next(e); }
+});
+
+router.get("/channels/:id/messages", async (req: Request, res, next) => {
+  try {
+    await chat.getChannel(req.params.id);
+    send(res, await chat.listMessages({ type: "channel", id: req.params.id }, { before: typeof req.query.before === "string" ? req.query.before : undefined, limit: Number(req.query.limit) || 30 }));
+  } catch (e) { next(e); }
+});
+
+router.get("/channels/:id/pinned", async (req: Request, res, next) => {
+  try { send(res, await chat.pinnedMessages({ type: "channel", id: req.params.id })); } catch (e) { next(e); }
+});
+
+router.post("/channels/:id/messages", validateBody(messageCreateSchema), async (req: Request, res, next) => {
+  try { send(res, await chat.sendMessage(await loadMe(req.user!.id), { type: "channel", id: req.params.id }, req.body), 201); } catch (e) { next(e); }
+});
+
+router.post("/channels/:id/poll", validateBody(pollCreateSchema), async (req: Request, res, next) => {
+  try { send(res, await chat.createPoll(await loadMe(req.user!.id), { type: "channel", id: req.params.id }, req.body), 201); } catch (e) { next(e); }
+});
+
+router.post("/channels/:id/messages/:messageId/react", validateBody(reactionSchema), async (req: Request, res, next) => {
+  try { send(res, await chat.reactToMessage(await loadMe(req.user!.id), { type: "channel", id: req.params.id }, req.params.messageId, req.body.emoji)); } catch (e) { next(e); }
+});
+
+router.post("/channels/:id/messages/:messageId/poll", async (req: Request, res, next) => {
+  try { send(res, await chat.votePoll(await loadMe(req.user!.id), { type: "channel", id: req.params.id }, req.params.messageId, Number(req.body?.optionIndex ?? -1))); } catch (e) { next(e); }
+});
+
+router.post("/channels/:id/messages/:messageId/pin", async (req: Request, res, next) => {
+  try { send(res, await chat.togglePin(await loadMe(req.user!.id), { type: "channel", id: req.params.id }, req.params.messageId)); } catch (e) { next(e); }
+});
+
+router.delete("/channels/:id/messages/:messageId", async (req: Request, res, next) => {
+  try { send(res, await chat.deleteMessage(await loadMe(req.user!.id), { type: "channel", id: req.params.id }, req.params.messageId)); } catch (e) { next(e); }
+});
+
+// Group chat (HTTP history endpoints; realtime over Socket.IO)
+router.get("/groups/:id/messages", async (req: Request, res, next) => {
+  try {
+    const { getGroup } = await import("../services/groupsService.js");
+    await getGroup(await loadMe(req.user!.id), req.params.id);
+    send(res, await chat.listMessages({ type: "group", id: req.params.id }, { before: typeof req.query.before === "string" ? req.query.before : undefined, limit: Number(req.query.limit) || 30 }));
+  } catch (e) { next(e); }
+});
+
+router.get("/groups/:id/pinned", async (req: Request, res, next) => {
+  try {
+    const { getGroup } = await import("../services/groupsService.js");
+    await getGroup(await loadMe(req.user!.id), req.params.id);
+    send(res, await chat.pinnedMessages({ type: "group", id: req.params.id }));
+  } catch (e) { next(e); }
+});
+
+router.post("/groups/:id/messages", validateBody(messageCreateSchema), async (req: Request, res, next) => {
+  try { send(res, await chat.sendMessage(await loadMe(req.user!.id), { type: "group", id: req.params.id }, req.body), 201); } catch (e) { next(e); }
+});
+
+router.post("/groups/:id/poll", validateBody(pollCreateSchema), async (req: Request, res, next) => {
+  try { send(res, await chat.createPoll(await loadMe(req.user!.id), { type: "group", id: req.params.id }, req.body), 201); } catch (e) { next(e); }
+});
+
+router.post("/groups/:id/messages/:messageId/react", validateBody(reactionSchema), async (req: Request, res, next) => {
+  try { send(res, await chat.reactToMessage(await loadMe(req.user!.id), { type: "group", id: req.params.id }, req.params.messageId, req.body.emoji)); } catch (e) { next(e); }
+});
+
+router.post("/groups/:id/messages/:messageId/poll", async (req: Request, res, next) => {
+  try { send(res, await chat.votePoll(await loadMe(req.user!.id), { type: "group", id: req.params.id }, req.params.messageId, Number(req.body?.optionIndex ?? -1))); } catch (e) { next(e); }
+});
+
+router.post("/groups/:id/messages/:messageId/pin", async (req: Request, res, next) => {
+  try { send(res, await chat.togglePin(await loadMe(req.user!.id), { type: "group", id: req.params.id }, req.params.messageId)); } catch (e) { next(e); }
+});
+
+router.delete("/groups/:id/messages/:messageId", async (req: Request, res, next) => {
+  try { send(res, await chat.deleteMessage(await loadMe(req.user!.id), { type: "group", id: req.params.id }, req.params.messageId)); } catch (e) { next(e); }
+});
+
+export default router;

@@ -1,0 +1,39 @@
+"use client";
+import { useEffect, useState } from "react";
+import { AdminShell } from "@/components/AdminShell";
+import { adminApi, adminGamificationApi, type AdminUser } from "@/lib/api";
+
+export default function AdminUsersPage() {
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [total, setTotal] = useState(0);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    adminApi.users(1, 20).then((r) => { setUsers(r.data); setTotal(r.meta.total); }).catch((e) => setError(e instanceof Error ? e.message : "Failed to load users"));
+  }, []);
+  return (
+    <AdminShell>
+      <h1 className="text-2xl font-extrabold">Users</h1>
+      <p className="mt-1 text-sm text-white/70">{total} total accounts. Suspend or restore accounts directly — every action is audited on the backend.</p>
+      {error && <p role="alert" className="mt-4 rounded-xl bg-red-950 px-4 py-3 text-sm text-red-200">{error}</p>}
+      <div className="mt-6 overflow-x-auto rounded-2xl border border-white/10">
+        <table className="w-full text-left text-sm">
+          <thead><tr className="border-b border-white/10 text-white/60"><th className="px-4 py-3">User</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Role</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">XP</th><th className="px-4 py-3">Verified</th><th className="px-4 py-3">Actions</th></tr></thead>
+          <tbody>{users.map((u) => (
+            <tr key={u.id ?? u.username} className="border-b border-white/5">
+              <td className="px-4 py-3"><span className="font-semibold">{u.displayName}</span> <span className="text-white/50">@{u.username}</span></td>
+              <td className="px-4 py-3">{u.email}</td>
+              <td className="px-4 py-3">{u.role}</td>
+              <td className="px-4 py-3">{u.status}</td>
+              <td className="px-4 py-3">{u.totalXp.toLocaleString()}</td>
+              <td className="px-4 py-3">{u.emailVerified ? "Yes" : "No"}</td>
+              <td className="px-4 py-3">
+                {u.id && u.status === "active" && <button onClick={async () => { if (!confirm(`Suspend ${u.username}? They will not be able to log in.`)) return; await adminGamificationApi.suspendUser(u.id!); location.reload(); }} className="rounded-full border border-white/20 px-3 py-1 text-xs">Suspend</button>}
+                {u.id && u.status !== "active" && <button onClick={async () => { if (!confirm(`Restore ${u.username} to active status?`)) return; await adminGamificationApi.restoreUser(u.id!); location.reload(); }} className="rounded-full border border-white/20 px-3 py-1 text-xs">Restore</button>}
+              </td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
+    </AdminShell>
+  );
+}
