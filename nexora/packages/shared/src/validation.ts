@@ -40,9 +40,10 @@ export const onboardingSchema = z.object({
   showCountry: z.boolean().optional(),
 });
 
-export const forgotPasswordSchema = z.object({ email: z.string().trim().email() });
-export const resetPasswordSchema = z.object({
-  token: z.string().min(20),
+export const forgotPasswordOtpSchema = z.object({ email: z.string().trim().email() });
+export const resetPasswordOtpSchema = z.object({
+  email: z.string().trim().email(),
+  code: z.string().regex(/^\d{6}$/, "Enter the 6-digit code from your email"),
   password: z.string().min(8).max(128),
 });
 export const verifyEmailSchema = z.object({ token: z.string().min(20) });

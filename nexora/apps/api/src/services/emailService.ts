@@ -33,7 +33,6 @@ export async function sendVerificationEmail(email: string, token: string) {
   const url = `${env.APP_URL}/verify-email?token=${token}`;
   return sendEmail(email, "Verify your Nexora account", `<p>Welcome to Nexora!</p><p>Please confirm your email address:</p><p><a href="${url}">Verify my account</a></p><p>If you did not create this account, you can ignore this email.</p>`);
 }
-export async function sendPasswordResetEmail(email: string, token: string) {
-  const url = `${env.APP_URL}/reset-password?token=${token}`;
-  return sendEmail(email, "Reset your Nexora password", `<p>We received a password reset request.</p><p><a href="${url}">Reset my password</a></p><p>This link expires in one hour. If you did not request this, ignore this email.</p>`);
+export async function sendPasswordResetOtp(email: string, code: string) {
+  return sendEmail(email, "Your Nexora password reset code", `<p>We received a password reset request for your Nexora account.</p><p style="font-size:28px;font-weight:700;letter-spacing:0.35em">${code}</p><p>Enter this 6-digit code on the reset page. It expires in <strong>10 minutes</strong> and can be used once.</p><p>If you did not request this, ignore this email — your password will not change.</p>`);
 }

@@ -1,10 +1,13 @@
 # Nexora on Render — MongoDB Atlas is the database (no database service here).
-# Import this blueprint from the Render dashboard (New → Blueprint), then set the
-# sync:false values in the dashboard. See documentation/RENDER_DEPLOYMENT.md.
+# The project lives in the nexora/ subfolder of sokdm/devhunter, so every
+# service uses rootDir: nexora. Import this blueprint from the Render
+# dashboard (New → Blueprint), then set the sync:false values. See
+# documentation/RENDER_DEPLOYMENT.md.
 services:
   - type: web
     name: nexora-api
     runtime: node
+    rootDir: nexora
     plan: starter
     buildCommand: npm ci && npm run build -w @nexora/shared && npm run build -w @nexora/api
     startCommand: npm run start -w @nexora/api
@@ -32,6 +35,18 @@ services:
         sync: false
       - key: SMTP_PASS
         sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_SECURE
+        value: "false"
+      - key: EMAIL_FROM_NAME
+        value: "Nexora"
+      - key: EMAIL_FROM_ADDRESS
+        sync: false # e.g. no-reply@your-domain.com (must match your SMTP sender)
+      - key: SEED_ADMIN_EMAIL
+        sync: false # one-time admin account, created by `npm run seed`
+      - key: SEED_ADMIN_PASSWORD
+        sync: false # 12+ characters
       - key: VAPID_PUBLIC_KEY
         sync: false
       - key: VAPID_PRIVATE_KEY
@@ -40,6 +55,7 @@ services:
   - type: web
     name: nexora-web
     runtime: node
+    rootDir: nexora
     plan: starter
     buildCommand: npm ci && npm run build -w @nexora/shared && npm run build -w @nexora/web
     startCommand: npm run start -w @nexora/web
@@ -52,6 +68,7 @@ services:
   - type: web
     name: nexora-admin
     runtime: node
+    rootDir: nexora
     plan: starter
     buildCommand: npm ci && npm run build -w @nexora/shared && npm run build -w @nexora/admin
     startCommand: npm run start -w @nexora/admin

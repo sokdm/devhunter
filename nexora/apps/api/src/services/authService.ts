@@ -5,7 +5,7 @@ import { User } from "../models/User.js";
 import { COOKIE_ACCESS, COOKIE_REFRESH, createOpaqueToken, hashOpaqueToken, hashPassword, signAccessToken, signRefreshToken, verifyPassword, verifyRefreshToken } from "../utils/tokens.js";
 import { badRequest, conflict, notFound, unauthorized } from "../utils/response.js";
 import { isProd } from "../config/env.js";
-import { sendPasswordResetEmail, sendVerificationEmail } from "./emailService.js";
+import { sendPasswordResetOtp, sendVerificationEmail } from "./emailService.js";
 import { generateTotpSecret, decryptSecret, encryptSecret, otpauthUrl, verifyTotp } from "../utils/totp.js";
 import jwt from "jsonwebtoken";
 import env from "../config/env.js";
@@ -167,26 +167,50 @@ export async function verifyEmail(token: string) {
   return { verified: true };
 }
 
-export async function requestPasswordReset(email: string) {
-  const user = await User.findOne({ email });
+export const RESET_OTP_TTL_MS = 10 * 60 * 1000;
+export const RESET_OTP_MAX_ATTEMPTS = 5;
+export const RESET_OTP_RESEND_COOLDOWN_MS = 60 * 1000;
+
+/** Cryptographically random 6-digit code (never stored in plain text). */
+export function generateResetOtp(): string {
+  return String(crypto.randomInt(100000, 1000000));
+}
+
+export function hashResetOtp(code: string): string {
+  return crypto.createHash("sha256").update(code).digest("hex");
+}
+
+export async function requestPasswordResetOtp(email: string) {
+  const user = await User.findOne({ email: email.toLowerCase() }).select("+passwordResetOtpHash +passwordResetOtpExpiresAt +passwordResetOtpAttempts +passwordResetOtpSentAt");
   // Do not reveal whether the account exists.
   if (user) {
-    const { token, hash } = createOpaqueToken();
-    user.passwordResetTokenHash = hash;
-    user.passwordResetExpiresAt = new Date(Date.now() + 3600 * 1000);
-    await user.save();
-    await sendPasswordResetEmail(email, token);
+    const recentlySent = user.passwordResetOtpSentAt && Date.now() - user.passwordResetOtpSentAt.getTime() < RESET_OTP_RESEND_COOLDOWN_MS;
+    if (!recentlySent) {
+      const code = generateResetOtp();
+      user.passwordResetOtpHash = hashResetOtp(code);
+      user.passwordResetOtpExpiresAt = new Date(Date.now() + RESET_OTP_TTL_MS);
+      user.passwordResetOtpAttempts = 0;
+      user.passwordResetOtpSentAt = new Date();
+      await user.save();
+      await sendPasswordResetOtp(email, code);
+    }
   }
   return { sent: true };
 }
 
-export async function resetPassword(token: string, password: string) {
-  const hash = hashOpaqueToken(token);
-  const user = await User.findOne({ passwordResetTokenHash: hash, passwordResetExpiresAt: { $gt: new Date() } });
-  if (!user) throw badRequest("Reset link is invalid or has expired");
+export async function resetPasswordWithOtp(email: string, code: string, password: string) {
+  const user = await User.findOne({ email: email.toLowerCase() }).select("+passwordHash +passwordResetOtpHash +passwordResetOtpExpiresAt +passwordResetOtpAttempts");
+  const active = user?.passwordResetOtpHash && user.passwordResetOtpExpiresAt && user.passwordResetOtpExpiresAt.getTime() > Date.now() && (user.passwordResetOtpAttempts ?? 0) < RESET_OTP_MAX_ATTEMPTS;
+  if (!active) throw badRequest("The code is invalid, has expired, or too many attempts were made. Request a new code.");
+  if (hashResetOtp(code) !== user.passwordResetOtpHash) {
+    await User.updateOne({ _id: user._id }, { $inc: { passwordResetOtpAttempts: 1 } });
+    throw badRequest("The code is invalid, has expired, or too many attempts were made. Request a new code.");
+  }
   user.passwordHash = await hashPassword(password);
-  user.passwordResetTokenHash = undefined;
-  user.passwordResetExpiresAt = undefined;
+  user.passwordResetOtpHash = undefined;
+  user.passwordResetOtpExpiresAt = undefined;
+  user.passwordResetOtpAttempts = 0;
+  user.passwordResetOtpSentAt = undefined;
   user.refreshTokens = [];
   await user.save();
   return { reset: true };

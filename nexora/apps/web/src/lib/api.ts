@@ -40,6 +40,6 @@ export const authApi = {
   refresh: () => api.post<{ user: SessionUser }>("/auth/refresh"),
   verifyEmail: (token: string) => api.post<{ verified: boolean }>("/auth/verify-email", { token }),
   forgotPassword: (email: string) => api.post<{ sent: boolean }>("/auth/forgot-password", { email }),
-  resetPassword: (body: { token: string; password: string }) => api.post<{ reset: boolean }>("/auth/reset-password", body),
+  resetPassword: (body: { email: string; code: string; password: string }) => api.post<{ reset: boolean }>("/auth/reset-password", body),
   onboarding: (body: unknown) => api.patch<{ user: SessionUser }>("/auth/onboarding", body),
 };
