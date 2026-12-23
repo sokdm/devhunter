@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildAdaptiveRecommendations, computeSubjectStats, isLessonLocked, markAnswers, scoreFromResults, shuffle } from "@nexora/shared";
+import { toStudentLesson } from "../src/services/learningService.js";
 
 describe("server-side marking", () => {
   const questions = [
@@ -31,6 +32,17 @@ describe("randomisation & progression", () => {
     expect(isLessonLocked(["l1", "l2"], ["l1"])).toBe(true);
     expect(isLessonLocked(["l1", "l2"], ["l1", "l2"])).toBe(false);
     expect(isLessonLocked([], [])).toBe(false);
+  });
+});
+
+describe("student lesson payload privacy", () => {
+  it("removes exercise answer keys and explanations while retaining prompts", () => {
+    const lesson = toStudentLesson({ blocks: [
+      { type: "exercise", exercise: { kind: "multiple_choice", prompt: "2 + 2?", options: ["3", "4"], correctAnswer: "4", explanation: "Add two and two." } },
+      { type: "text", text: "Welcome" },
+    ] });
+    expect(lesson.blocks[0]).toEqual({ type: "exercise", exercise: { kind: "multiple_choice", prompt: "2 + 2?", options: ["3", "4"] } });
+    expect(lesson.blocks[1]).toEqual({ type: "text", text: "Welcome" });
   });
 });
 

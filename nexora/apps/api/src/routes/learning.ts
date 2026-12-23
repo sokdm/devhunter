@@ -35,7 +35,7 @@ learningRouter.post("/courses/:id/modules", requireAuth, requirePermission("cour
 learningRouter.get("/courses/:id/lessons", async (req, res, next) => {
   try {
     const lessons = await Lesson.find({ course: req.params.id, isPublished: true }).sort({ order: 1 }).lean();
-    return send(res, lessons.map((l) => ({ ...l, id: String(l._id), prerequisites: l.prerequisites.map(String) })));
+    return send(res, lessons.map((l) => ({ ...learning.toStudentLesson(l), id: String(l._id), prerequisites: l.prerequisites.map(String) })));
   } catch (e) { next(e); }
 });
 learningRouter.post("/courses/:id/lessons", requireAuth, requirePermission("lesson:create"), validateBody(lessonCreateSchema), async (req, res, next) => {
@@ -55,7 +55,7 @@ learningRouter.get("/lessons/:id", async (req, res, next) => {
   try {
     const lesson = await Lesson.findById(req.params.id).lean();
     if (!lesson || !lesson.isPublished) return next(Object.assign(new Error("Lesson not found"), { status: 404 }));
-    return send(res, { ...lesson, id: String(lesson._id), prerequisites: lesson.prerequisites.map(String) });
+    return send(res, { ...learning.toStudentLesson(lesson), id: String(lesson._id), prerequisites: lesson.prerequisites.map(String) });
   } catch (e) { next(e); }
 });
 learningRouter.post("/lessons/:id/start", requireAuth, async (req, res, next) => {

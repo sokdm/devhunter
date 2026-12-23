@@ -7,7 +7,7 @@ import { User } from "../models/User.js";
 import { awardXp } from "./xpService.js";
 import { recordActivity } from "./streakService.js";
 import { checkAchievements } from "./achievementService.js";
-import { badRequest, notFound } from "../utils/response.js";
+import { badRequest, forbidden, notFound } from "../utils/response.js";
 
 export async function getLearningPath(courseId: string, userId: string) {
   const course = await Course.findById(courseId).lean();
@@ -31,6 +31,9 @@ export async function getLearningPath(courseId: string, userId: string) {
 export async function openLesson(lessonId: string, userId: string) {
   const lesson = await Lesson.findById(lessonId).lean();
   if (!lesson || !lesson.isPublished) throw notFound("Lesson not found");
+  const completed = await Progress.find({ user: userId, lesson: { $in: lesson.prerequisites } }).select("lesson status").lean();
+  const completedIds = completed.filter((p) => p.status === "completed").map((p) => String(p.lesson));
+  if (isLessonLocked(lesson.prerequisites.map(String), completedIds)) throw forbidden("Complete the prerequisite lessons first");
   const existing = await Progress.findOne({ user: userId, lesson: lessonId });
   if (!existing) {
     const progress = await Progress.create({ user: userId, course: lesson.course, lesson: lessonId, status: "in_progress", startedAt: new Date() });
@@ -43,12 +46,18 @@ export async function openLesson(lessonId: string, userId: string) {
 
 export async function completeLesson(lessonId: string, userId: string, timeSpentSeconds = 0) {
   const lesson = await Lesson.findById(lessonId).lean();
-  if (!lesson) throw notFound("Lesson not found");
+  if (!lesson || !lesson.isPublished) throw notFound("Lesson not found");
+  const existing = await Progress.findOne({ user: userId, lesson: lessonId }).lean();
+  if (!existing || (existing.status !== "in_progress" && existing.status !== "completed")) throw badRequest("Start this lesson before completing it");
+  const completed = await Progress.find({ user: userId, lesson: { $in: lesson.prerequisites } }).select("lesson status").lean();
+  const completedIds = completed.filter((p) => p.status === "completed").map((p) => String(p.lesson));
+  if (isLessonLocked(lesson.prerequisites.map(String), completedIds)) throw forbidden("Complete the prerequisite lessons first");
   const progress = await Progress.findOneAndUpdate(
-    { user: userId, lesson: lessonId },
-    { $setOnInsert: { user: userId, course: lesson.course, lesson: lessonId, bookmarked: false, timeSpentSeconds: 0 }, $set: { status: "completed", completedAt: new Date() }, $inc: { timeSpentSeconds: Math.max(0, timeSpentSeconds) } },
-    { upsert: true, new: true },
+    { user: userId, lesson: lessonId, status: "in_progress" },
+    { $set: { status: "completed", completedAt: new Date() }, $inc: { timeSpentSeconds: Math.max(0, timeSpentSeconds) } },
+    { new: true },
   );
+  if (!progress) return { progress: await Progress.findOne({ user: userId, lesson: lessonId }), xpAwarded: false };
   // XP is awarded only on the first completion (check previous completedAt via a fresh read is racy,
   // so award based on whether a prior completed record existed before this call is approximated
   // by awarding only if awardedXp was not already recorded on the progress doc).
@@ -60,6 +69,22 @@ export async function completeLesson(lessonId: string, userId: string, timeSpent
   void checkAchievements(userId, { lessonsCompleted: await Progress.countDocuments({ user: userId, status: "completed" }) }).catch(() => undefined);
   if (xpAwarded) await recordEvent({ user: userId as never, type: "lesson_completed", course: lesson.course as never, lesson: lessonId as never, timeSpentSeconds, xpAwarded });
   return { progress, xpAwarded };
+}
+
+/** Strip answer keys and explanations from lesson exercise blocks sent to students. */
+export function toStudentLesson<T extends { blocks?: unknown[] }>(lesson: T) {
+  return {
+    ...lesson,
+    blocks: (lesson.blocks ?? []).map((block) => {
+      if (!block || typeof block !== "object") return block;
+      const record = block as Record<string, unknown>;
+      if (!record.exercise || typeof record.exercise !== "object") return block;
+      const exercise = { ...(record.exercise as Record<string, unknown>) };
+      delete exercise.correctAnswer;
+      delete exercise.explanation;
+      return { ...record, exercise };
+    }),
+  };
 }
 
 export async function setBookmark(lessonId: string, userId: string, bookmarked: boolean) {
