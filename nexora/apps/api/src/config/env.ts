@@ -15,6 +15,8 @@ const schema = z.object({
   CLOUDINARY_API_SECRET: z.string().optional(),
   OPENROUTER_API_KEY: z.string().optional(),
   OPENROUTER_MODEL: z.string().default("openai/gpt-4o-mini"),
+  OPENROUTER_TTS_MODEL: z.string().default("elevenlabs/eleven-v3-conversational"),
+  OPENROUTER_TTS_VOICE: z.string().default("sarah"),
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.coerce.number().int().positive().default(587),
   SMTP_SECURE: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
@@ -42,6 +44,7 @@ if (env.NODE_ENV === "production") {
   if (!env.JWT_REFRESH_SECRET || env.JWT_REFRESH_SECRET.includes("dev-only")) throw new Error("JWT_REFRESH_SECRET must be a strong unique secret in production");
   if (!env.MONGODB_URI.startsWith("mongodb")) throw new Error("MONGODB_URI must be a MongoDB connection string");
   if (!env.ALLOWED_ORIGINS.split(",").some((origin) => origin.trim())) throw new Error("ALLOWED_ORIGINS must contain the exact production web and admin origins");
+  if (!env.OPENROUTER_API_KEY) throw new Error("OPENROUTER_API_KEY is required in production; Nexora's AI tutor and Tessa voice depend on it");
 }
 export default env;
 export const allowedOrigins = env.ALLOWED_ORIGINS.split(",").map((s) => s.trim()).filter(Boolean);

@@ -12,7 +12,7 @@ Status: **Built and verified locally. Awaiting review/approval before Prompt 3.*
 - [x] Daily experience: daily goals, real-activity missions, revision reminders, study statistics, learning history, consistency tracking in the dashboard
 - [x] Examinations: WAEC, NECO, JAMB, SAT, general school and international categories; registration, schedules, instructions, sections, navigation, auto-save, deadline auto-submission enforced server-side, automatic marking, manual marking for written answers, results and history. All seed content is original Nexora material — no copyrighted board papers
 - [x] AI text tutor: OpenRouter gateway (all calls server-side), model discovery, configurable model, SSE streaming, conversation history, context window, subject modes (general, mathematics, science, languages, programming, exam prep), explanation difficulty levels, daily usage limits with 429-style guard, AI usage indicators
-- [x] Voice tutor: browser speech recognition → AI → speech synthesis pipeline with microphone permission handling, voice selection, interrupt/stop, transcripts stored as conversation history. This is a speech→AI→speech pipeline, **not** a realtime voice model
+- [x] Voice tutor: Tessa uses OpenRouter for the tutor model, ElevenLabs conversational TTS, and ElevenLabs Scribe speech transcription. Local microphone level detection segments turns; new student speech aborts her current reply and playback. This remains a browser-mediated turn-taking workflow, not a full-duplex realtime audio model.
 - [x] AI quiz generation: drafts only, validated server-side, saved as `status: draft` and requiring instructor/admin approval before publication
 - [x] Learning analytics: subject performance, quiz accuracy, study time, completed lessons, improvement (second half vs first half), weak/strong topics, examination results
 - [x] Notifications: daily goals, incomplete lessons, new courses, examination schedules, examination results, revision, AI updates — with per-type preferences. Web push remains for a later release
@@ -34,7 +34,7 @@ Implemented in `@nexora/shared` `buildAdaptiveRecommendations`:
 - XP/streak completion and reward economics (Prompt 4)
 - Live community chat, study groups, friends (Prompt 3)
 - Web Push delivery (VAPID) and FCM (later)
-- Voice: a true realtime voice service (e.g. WebRTC voice model) — current voice is browser STT/TTS
+- Voice: local microphone capture and silence detection need browser microphone permission; speech transcription, tutor reasoning, and generated speech use OpenRouter.
 - Lesson media uploads via Cloudinary (503 until configured)
 - Full tournament brackets and rewards (Prompt 4/5)
 

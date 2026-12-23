@@ -1,4 +1,5 @@
-import { Router } from "express";
+import express, { Router } from "express";
+import { z } from "zod";
 import { tutorMessageSchema } from "@nexora/shared";
 import { validateBody } from "../middleware/validate.js";
 import { requireAuth } from "../middleware/auth.js";
@@ -9,6 +10,30 @@ import { badRequest } from "../utils/response.js";
 
 export const tutorRouter = Router();
 tutorRouter.use(requireAuth);
+
+tutorRouter.post("/speech", validateBody(z.object({ text: z.string().trim().min(1).max(900) })), async (req, res, next) => {
+  const controller = new AbortController();
+  res.on("close", () => controller.abort());
+  try {
+    const audio = await tutor.synthesizeTutorSpeech(req.body.text, controller.signal);
+    if (!audio.body || res.destroyed) return;
+    res.status(200).setHeader("Content-Type", audio.headers.get("content-type") ?? "audio/mpeg");
+    res.setHeader("Cache-Control", "no-store");
+    const bytes = Buffer.from(await audio.arrayBuffer());
+    if (!res.destroyed) res.end(bytes);
+  } catch (e) { if (!res.destroyed) next(e); }
+});
+
+tutorRouter.post("/transcribe", express.raw({ type: ["audio/webm", "audio/ogg", "audio/mp4", "audio/wav"], limit: "8mb" }), async (req, res, next) => {
+  const controller = new AbortController();
+  res.on("close", () => controller.abort());
+  try {
+    if (!Buffer.isBuffer(req.body)) return next(badRequest("Audio data is required"));
+    const contentType = String(req.headers["content-type"] ?? "audio/webm").split(";")[0];
+    const text = await tutor.transcribeTutorAudio(req.body, contentType, controller.signal);
+    return send(res, { text });
+  } catch (e) { if (!res.destroyed) next(e); }
+});
 
 tutorRouter.get("/models", async (_req, res, next) => {
   try { return send(res, await tutor.listModels()); } catch (e) { next(e); }
@@ -50,37 +75,49 @@ tutorRouter.post("/messages/stream", validateBody(tutorMessageSchema), async (re
     tutor.assertAiConfigured();
     await tutor.checkUsageLimit(req.user!.id);
     const conv = await tutor.ensureConversation(req.user!.id, req.body.conversationId, req.body.mode, req.body.level, req.body.subject, req.body.channel ?? "text");
+    if (!req.body.conversationId) conv.title = req.body.message.slice(0, 60);
+    await conv.save();
     await TutorMessage.create({ conversation: conv._id, user: req.user!.id, role: "user", content: req.body.message, mode: req.body.mode, level: req.body.level });
     const history = await tutor.buildContext(String(conv._id));
-    const system = `${tutor.TUTOR_SYSTEM_PROMPTS[req.body.mode] ?? tutor.TUTOR_SYSTEM_PROMPTS.general} ${tutor.LEVEL_INSTRUCTIONS[req.body.level] ?? ""}${req.body.subject ? ` Focus on ${req.body.subject}.` : ""}`;
+    const system = `Your name is Tessa. Speak conversationally and naturally. ${tutor.TUTOR_SYSTEM_PROMPTS[req.body.mode] ?? tutor.TUTOR_SYSTEM_PROMPTS.general} ${tutor.LEVEL_INSTRUCTIONS[req.body.level] ?? ""}${req.body.subject ? ` Focus on ${req.body.subject}.` : ""}`;
     const model = tutor.resolveTutorModel(req.body.model);
     tutor.assertTutorModelAllowed(model);
+    const controller = new AbortController();
+    let clientDisconnected = false;
+    res.on("close", () => { if (!res.writableEnded) { clientDisconnected = true; controller.abort(); } });
     const upstream = await fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
       headers: { Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, "Content-Type": "application/json", "X-Title": "Nexora AI Tutor" },
       body: JSON.stringify({ model, messages: [{ role: "system", content: system }, ...history], stream: true, temperature: 0.7, max_tokens: 1200 }),
+      signal: controller.signal,
     });
-    if (!upstream.ok || !upstream.body) throw new Error("AI gateway error");
+    if (!upstream.ok || !upstream.body) throw Object.assign(new Error(`OpenRouter returned ${upstream.status}`), { status: 503 });
     res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });
     let full = "";
+    let sseBuffer = "";
     const reader = upstream.body.getReader();
     const decoder = new TextDecoder();
     for (;;) {
       const { done, value } = await reader.read();
-      if (done) break;
-      for (const line of decoder.decode(value, { stream: true }).split("\n")) {
-        if (!line.startsWith("data:")) continue;
+      if (done || clientDisconnected) break;
+      sseBuffer += decoder.decode(value, { stream: true });
+      const events = sseBuffer.split("\n\n");
+      sseBuffer = events.pop() ?? "";
+      for (const event of events) {
+        const line = event.split("\n").find((part) => part.startsWith("data:"));
+        if (!line) continue;
         const payload = line.slice(5).trim();
         if (payload === "[DONE]") continue;
         try {
           const chunk = JSON.parse(payload) as { choices?: { delta?: { content?: string } }[] };
           const text = chunk.choices?.[0]?.delta?.content ?? "";
-          if (text) { full += text; res.write(`data: ${JSON.stringify({ text })}\n\n`); }
-        } catch { /* partial chunk */ }
+          if (text) { full += text; if (!clientDisconnected) res.write(`data: ${JSON.stringify({ text })}\n\n`); }
+        } catch { /* ignore provider metadata events */ }
       }
     }
+    if (clientDisconnected || !full) return;
     const saved = await TutorMessage.create({ conversation: conv._id, user: req.user!.id, role: "assistant", content: full, mode: req.body.mode, level: req.body.level, model });
     res.write(`data: ${JSON.stringify({ done: true, conversationId: String(conv._id), messageId: String(saved._id) })}\n\n`);
     res.end();
-  } catch (e) { next(e); }
+  } catch (e) { if (!res.destroyed) next(e); }
 });

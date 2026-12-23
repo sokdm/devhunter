@@ -63,7 +63,7 @@ npm run seed -w @nexora/api     # optional catalog + admin seed
 | GET / POST / PATCH | `/exams` · `/exams/:id/register|start` | writers `exam:create` | Sections, schedule, registration |
 | POST | `/exams/attempts/:id/answers|/submit` | owner | Deadline enforced server-side |
 | PATCH | `/exams/attempts/:id/questions/:index/mark` | `exam:mark` | Manual marking of written answers |
-| GET / POST | `/tutor/models` · `/tutor/usage` · `/tutor/messages` · `/tutor/messages/stream` (SSE) · `/tutor/conversations` | cookie | OpenRouter via backend only; daily limit |
+| GET / POST | `/tutor/models` · `/tutor/usage` · `/tutor/messages` · `/tutor/messages/stream` (SSE) · `/tutor/speech` · `/tutor/transcribe` · `/tutor/conversations` | cookie | OpenRouter chat, ElevenLabs TTS, and Scribe transcription via backend only; daily turn limit |
 | POST | `/ai/generate-quiz` | cookie | Drafts only — requires review |
 | GET | `/analytics` | cookie | Subject/topic performance, improvement |
 | GET / PATCH | `/notifications` · `/notifications/preferences` | cookie | In-app notifications + preferences |

@@ -5,7 +5,7 @@ import { recordEvent } from "../models/Progress.js";
 import { badRequest, serviceUnavailable } from "../utils/response.js";
 
 export const TUTOR_SYSTEM_PROMPTS: Record<string, string> = {
-  general: "You are Nexora's AI tutor. Explain concepts step by step. Ask one follow-up question at the end. Never write assessed work for the student.",
+  general: "Your name is Tessa. You are Nexora's warm, natural AI tutor. Speak conversationally, explain concepts step by step, and ask one follow-up question. Never write assessed work for the student.",
   mathematics: "You are Nexora's mathematics tutor. Work problems step by step, showing each step and checking understanding. Use plain language, then formal notation. Never give only the final answer.",
   science: "You are Nexora's science tutor. Explain with everyday examples first, then the underlying principle. Encourage observation and questioning. Never give only the final answer.",
   languages: "You are Nexora's language tutor. Correct gently, teach patterns, and invite the student to practise sentences. Prefer short, conversational examples.",
@@ -42,7 +42,7 @@ function toModelInfo(id: string, name?: string, contextLength?: number): ModelIn
 }
 
 export async function listModels(): Promise<{ models: ModelInfo[]; source: "openrouter" | "configured" }> {
-  if (!env.OPENROUTER_API_KEY) return { models: env.OPENROUTER_MODEL ? [toModelInfo(env.OPENROUTER_MODEL)] : [], source: "configured" };
+  if (!env.OPENROUTER_API_KEY) return { models: [], source: "configured" };
   try {
     const res = await fetch("https://openrouter.ai/api/v1/models", { headers: { Authorization: `Bearer ${env.OPENROUTER_API_KEY}` } });
     if (!res.ok) throw new Error(String(res.status));
@@ -104,7 +104,7 @@ export async function sendTutorMessage(opts: { userId: string; conversationId?: 
   await conv.save();
   await TutorMessage.create({ conversation: conv._id, user: opts.userId, role: "user", content: opts.message, mode: opts.mode, level: opts.level });
   const history = await buildContext(String(conv._id));
-  const system = `${TUTOR_SYSTEM_PROMPTS[opts.mode] ?? TUTOR_SYSTEM_PROMPTS.general} ${LEVEL_INSTRUCTIONS[opts.level] ?? ""}${opts.subject ? ` Focus on ${opts.subject}.` : ""}`;
+  const system = `Your name is Tessa. Speak conversationally and naturally. ${TUTOR_SYSTEM_PROMPTS[opts.mode] ?? TUTOR_SYSTEM_PROMPTS.general} ${LEVEL_INSTRUCTIONS[opts.level] ?? ""}${opts.subject ? ` Focus on ${opts.subject}.` : ""}`;
   const model = resolveTutorModel(opts.model);
   assertTutorModelAllowed(model);
   const res = await callOpenRouter([{ role: "system", content: system }, ...history], model, false);
@@ -114,4 +114,32 @@ export async function sendTutorMessage(opts: { userId: string; conversationId?: 
   const saved = await TutorMessage.create({ conversation: conv._id, user: opts.userId, role: "assistant", content: reply, mode: opts.mode, level: opts.level, model });
   await recordEvent({ user: opts.userId as never, type: "tutor_message", subject: opts.subject });
   return { conversationId: String(conv._id), message: saved };
+}
+
+export async function synthesizeTutorSpeech(input: string, signal?: AbortSignal): Promise<Response> {
+  assertAiConfigured();
+  const res = await fetch("https://openrouter.ai/api/v1/audio/speech", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${env.OPENROUTER_API_KEY}`, "Content-Type": "application/json", "X-Title": "Nexora Tessa Tutor" },
+    body: JSON.stringify({ model: env.OPENROUTER_TTS_MODEL, input, voice: env.OPENROUTER_TTS_VOICE, response_format: "mp3" }),
+    signal,
+  });
+  if (!res.ok) throw serviceUnavailable(`OpenRouter speech service returned ${res.status}`);
+  return res;
+}
+
+export async function transcribeTutorAudio(audio: Buffer, contentType: string, signal?: AbortSignal): Promise<string> {
+  assertAiConfigured();
+  if (!audio.length || audio.length > 8 * 1024 * 1024) throw badRequest("Audio must be between 1 byte and 8 MB");
+  const form = new FormData();
+  form.append("model", "elevenlabs/scribe-v2");
+  form.append("file", new Blob([new Uint8Array(audio)], { type: contentType }), "student-audio.webm");
+  const res = await fetch("https://openrouter.ai/api/v1/audio/transcriptions", {
+    method: "POST", headers: { Authorization: `Bearer ${env.OPENROUTER_API_KEY}`, "X-Title": "Nexora Tessa Tutor" },
+    body: form, signal,
+  });
+  if (!res.ok) throw serviceUnavailable(`OpenRouter transcription service returned ${res.status}`);
+  const json = await res.json() as { text?: string };
+  if (!json.text?.trim()) throw badRequest("No speech was detected. Please try again.");
+  return json.text.trim();
 }

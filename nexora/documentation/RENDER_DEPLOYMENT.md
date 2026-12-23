@@ -48,7 +48,7 @@ The frontends need the API's URL, so create the API first.
    repository** → select `sokdm/devhunter` → **Connect**.
 2. Fill in:
    - **Name:** `nexora-api`
-   - **Root Directory:** `nexora`
+   - **Root Directory:** `nexora` (required: this directory contains the workspace `package.json` and `package-lock.json`; do not leave it blank)
    - **Runtime:** Node
    - **Branch:** `main`
    - **Build Command:**
@@ -73,8 +73,10 @@ The frontends need the API's URL, so create the API first.
    | `SMTP_PASS` | Your SMTP password / app password |
    | `EMAIL_FROM_NAME` | `Nexora` |
    | `EMAIL_FROM_ADDRESS` | Sender address matching your provider (e.g. `no-reply@your-domain.com`) |
-   | `OPENROUTER_API_KEY` | Optional — AI features only (§7) |
+   | `OPENROUTER_API_KEY` | Required — the tutor and Tessa voice use this server-side key (§7) |
    | `OPENROUTER_MODEL` | Optional — default `openai/gpt-4o-mini` |
+   | `OPENROUTER_TTS_MODEL` | Optional — default `elevenlabs/eleven-v3-conversational` |
+   | `OPENROUTER_TTS_VOICE` | Optional — default `sarah` |
    | `SEED_ADMIN_EMAIL` | One-time only: your admin email (§4) |
    | `SEED_ADMIN_PASSWORD` | One-time only: 12+ characters |
 
@@ -88,7 +90,7 @@ Repeat for both — they differ only in name and build command.
 
 ### Student site (`nexora-web`)
 
-- **Name:** `nexora-web` · **Root Directory:** `nexora` · **Branch:** `main`
+- **Name:** `nexora-web` · **Root Directory:** `nexora` (required; contains `package-lock.json`) · **Branch:** `main`
 - **Build Command:**
   `npm ci && npm run build -w @nexora/shared && npm run build -w @nexora/web`
 - **Start Command:** `npm run start -w @nexora/web`
@@ -97,7 +99,7 @@ Repeat for both — they differ only in name and build command.
 
 ### Admin console (`nexora-admin`)
 
-- **Name:** `nexora-admin` · **Root Directory:** `nexora` · **Branch:** `main`
+- **Name:** `nexora-admin` · **Root Directory:** `nexora` (required; contains `package-lock.json`) · **Branch:** `main`
 - **Build Command:**
   `npm ci && npm run build -w @nexora/shared && npm run build -w @nexora/admin`
 - **Start Command:** `npm run start -w @nexora/admin`
@@ -129,7 +131,7 @@ knowing the API URL, just update the variable and hit **Manual Deploy**.
       counts).
 - [ ] Forgot password → a 6-digit code arrives by email and resets the
       password (confirms SMTP works).
-- [ ] AI Tutor answers a question (confirms `OPENROUTER_API_KEY`, if set).
+- [ ] Tessa transcribes a spoken question and replies aloud (confirms required `OPENROUTER_API_KEY` and TTS model access).
 - [ ] Community, leaderboard, and tournaments pages load.
 
 ## 6. Updating the site later
@@ -148,28 +150,31 @@ works without it.
    (free tier is fine for testing).
 2. Set **`OPENROUTER_API_KEY` on the `nexora-api` service only** — not on
    the web or admin services.
-3. Optionally set `OPENROUTER_MODEL` to any model id (default
-   `openai/gpt-4o-mini`) and `AI_DAILY_LIMIT` (default `20` AI messages
-   per user per day).
+3. Set `OPENROUTER_MODEL` to a chat model id if you want to change the
+   default `openai/gpt-4o-mini`. Tessa speech defaults to
+   `elevenlabs/eleven-v3-conversational` with voice `sarah`; both are
+   configurable with `OPENROUTER_TTS_MODEL` and `OPENROUTER_TTS_VOICE`.
+   `AI_DAILY_LIMIT` defaults to `20` student turns per day.
 4. The AI Tutor has a **model picker**: it lists models from OpenRouter
    (default first, then free, then premium). Models marked ★ Premium are
    selectable for everyone for now; the free-user lock will be switched
    on once subscription tiers exist.
-5. Without a key, the AI Tutor and "generate quiz with AI" return an
-   honest error — *"AI tutoring is not configured yet (OpenRouter API
-   key missing)"* — and nothing else breaks.
+5. The API refuses to start in production without this key. Add it before
+   deploying. AI tutor and AI quiz generation use OpenRouter server-side;
+   the key is never sent to browser apps.
 
 ## 8. Troubleshooting
 
 | Symptom | Likely cause / fix |
 |---|---|
+| `npm ci` says no package-lock.json | Set the Render service **Root Directory** to `nexora` (not blank and not `nexora/apps/web` or `nexora/apps/admin`). The committed lockfile is at `nexora/package-lock.json`. Save the setting and redeploy. |
 | API build fails: `Cannot find module '@nexora/shared'` | Build command missing the shared build. Use the exact command from §2. |
 | API crashes on start: `MONGODB_URI must be a MongoDB connection string` | `MONGODB_URI` missing or set on the wrong service (it belongs on the API only). |
 | API crashes: `JWT_… must be a strong unique secret` | Secrets too short (< 32 chars) or still containing `dev-only`. |
 | Frontends load but the app says "API unavailable" | `NEXT_PUBLIC_API_URL` wrong or the frontend was built before the API existed — update the variable and **Manual Deploy**. |
 | Logged-in pages bounce to `/login` | `ALLOWED_ORIGINS` doesn't include the frontend URL (copy it exactly, no trailing slash). |
 | No verification / reset emails | SMTP variables missing or wrong. Check the API Logs for `SMTP not configured — email not sent`. Use an App Password for Gmail, not the account password. |
-| AI Tutor says "not configured" | `OPENROUTER_API_KEY` not set on the API service (or set on the wrong service). |
+| AI Tutor or Tessa says "not configured" | `OPENROUTER_API_KEY` is missing from the API service. Production API startup requires this key. |
 | Everything is slow on the first request | Free-tier services spin down after 15 min idle. Use Starter for a real launch. |
 | Battles / matchmaking misbehave after scaling | Socket.IO state is in-memory — run **exactly one instance** of `nexora-api` until a Redis adapter is added. |
 
