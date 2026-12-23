@@ -41,11 +41,15 @@ export default function TutorPage() {
   const recorderRef = useRef<MediaRecorder | null>(null);
   const recordingChunksRef = useRef<Blob[]>([]);
   const phrasePendingRef = useRef(false);
+  const transcribingRef = useRef(false);
+  const requestSessionRef = useRef(false);
+  const suppressMicRef = useRef(false);
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const vadTimerRef = useRef<number | null>(null);
   const voiceDetectedRef = useRef(false);
   const silenceMsRef = useRef(0);
+  const activeSpeakingRef = useRef(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -82,7 +86,7 @@ export default function TutorPage() {
     if (!response.ok) throw new Error("Tessa could not generate speech. Check the OpenRouter TTS model and voice settings.");
     const audio = new Audio(URL.createObjectURL(await response.blob()));
     audioRef.current = audio;
-    setSpeaking(true);
+    activeSpeakingRef.current = true; setSpeaking(true);
     try {
       await new Promise<void>((resolve, reject) => {
         audio.onended = () => resolve();
@@ -93,14 +97,27 @@ export default function TutorPage() {
     } finally {
       URL.revokeObjectURL(audio.src);
       if (audioRef.current === audio) audioRef.current = null;
-      if (!turnControllerRef.current || turnControllerRef.current.signal === signal) setSpeaking(false);
+      if (!turnControllerRef.current || turnControllerRef.current.signal === signal) { activeSpeakingRef.current = false; setSpeaking(false); }
+      if (voiceSessionRef.current && !activeSpeakingRef.current && !turnControllerRef.current && !transcribingRef.current) {
+        suppressMicRef.current = false;
+        const stream = micStreamRef.current;
+        if (stream && recorderRef.current?.state !== "recording") startRecordingSegment(stream);
+      }
     }
   }
 
   async function send(channel: "text" | "voice" = "text", spokenText?: string) {
     const text = (spokenText ?? input).trim();
     if (!text) return;
-    interruptTurn();
+    if (channel === "voice") {
+      turnControllerRef.current?.abort();
+      turnControllerRef.current = null;
+      stopAudio();
+      activeSpeakingRef.current = false;
+      suppressMicRef.current = true;
+      if (recorderRef.current?.state === "recording") recorderRef.current.stop();
+      audioQueueRef.current = Promise.resolve();
+    } else interruptTurn();
     const controller = new AbortController();
     turnControllerRef.current = controller;
     setBusy(true); setError("");
@@ -153,9 +170,11 @@ export default function TutorPage() {
   }
 
   function stopVoiceSession() {
+    requestSessionRef.current = false;
     voiceSessionRef.current = false; setVoiceSession(false);
     setListening(false); interruptTurn();
     voiceDetectedRef.current = false; silenceMsRef.current = 0; phrasePendingRef.current = false;
+    transcribingRef.current = false; suppressMicRef.current = false; activeSpeakingRef.current = false;
     if (vadTimerRef.current !== null) window.clearInterval(vadTimerRef.current);
     vadTimerRef.current = null;
     recorderRef.current?.stop();
@@ -164,39 +183,51 @@ export default function TutorPage() {
     void audioContextRef.current?.close(); audioContextRef.current = null; analyserRef.current = null;
   }
   function startRecordingSegment(stream: MediaStream) {
-    if (!voiceSessionRef.current) return;
+    if (!voiceSessionRef.current || suppressMicRef.current || transcribingRef.current || recorderRef.current?.state === "recording") return;
     const recorder = new MediaRecorder(stream);
     recordingChunksRef.current = [];
     recorder.ondataavailable = (event) => { if (event.data.size) recordingChunksRef.current.push(event.data); };
     recorder.onstop = () => {
       const audio = new Blob(recordingChunksRef.current, { type: recorder.mimeType || "audio/webm" });
       recordingChunksRef.current = [];
-      if (voiceSessionRef.current) startRecordingSegment(stream);
       if (!phrasePendingRef.current) return;
       phrasePendingRef.current = false;
       if (audio.size < 1000) return;
+      transcribingRef.current = true;
       void (async () => {
         try {
+          suppressMicRef.current = true;
           const res = await fetch(`${API_URL}/tutor/transcribe`, { method: "POST", credentials: "include", headers: { "Content-Type": audio.type || "audio/webm" }, body: audio });
           const payload = await res.json().catch(() => ({})) as { data?: { text?: string }; error?: { message?: string } };
           if (!res.ok || !payload.data?.text) throw new Error(payload.error?.message ?? "OpenRouter could not transcribe that audio.");
           await send("voice", payload.data.text);
         } catch (e) { if (voiceSessionRef.current) setError(e instanceof Error ? e.message : "Speech transcription failed"); }
+        finally {
+          transcribingRef.current = false;
+          if (voiceSessionRef.current && !turnControllerRef.current && !activeSpeakingRef.current) {
+            suppressMicRef.current = false;
+            const activeStream = micStreamRef.current;
+            if (activeStream) startRecordingSegment(activeStream);
+          }
+        }
       })();
     };
     recorderRef.current = recorder;
-    recorder.start();
+    recorder.start(250);
   }
   async function toggleVoiceSession() {
-    if (voiceSessionRef.current) { stopVoiceSession(); return; }
+    if (voiceSessionRef.current || requestSessionRef.current) { stopVoiceSession(); return; }
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") { setError("This browser cannot capture audio for the OpenRouter voice tutor."); return; }
+    requestSessionRef.current = true;
     let stream: MediaStream;
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
-    catch { setError("Microphone access was denied. Allow microphone access and try again."); return; }
+    catch { requestSessionRef.current = false; setError("Microphone access was denied. Allow microphone access and try again."); return; }
+    if (!requestSessionRef.current) { stream.getTracks().forEach((track) => track.stop()); return; }
     micStreamRef.current = stream;
     voiceSessionRef.current = true; setVoiceSession(true); setListening(true); setError("");
     try {
       const context = new AudioContext();
+      await context.resume();
       const analyser = context.createAnalyser(); analyser.fftSize = 512;
       context.createMediaStreamSource(stream).connect(analyser);
       audioContextRef.current = context; analyserRef.current = analyser;
@@ -207,6 +238,7 @@ export default function TutorPage() {
         let power = 0;
         for (const sample of samples) { const value = (sample - 128) / 128; power += value * value; }
         const rms = Math.sqrt(power / samples.length);
+        if (suppressMicRef.current || transcribingRef.current || activeSpeakingRef.current) return;
         if (rms > 0.035) { voiceDetectedRef.current = true; silenceMsRef.current = 0; }
         else if (voiceDetectedRef.current) silenceMsRef.current += 100;
         if (voiceDetectedRef.current && silenceMsRef.current >= 900 && !phrasePendingRef.current) {
@@ -214,7 +246,8 @@ export default function TutorPage() {
           if (recorderRef.current?.state === "recording") recorderRef.current.stop();
         }
       }, 100);
-    } catch { stream.getTracks().forEach((track) => track.stop()); voiceSessionRef.current = false; setVoiceSession(false); setError("Could not start microphone capture."); setListening(false); }
+    } catch { requestSessionRef.current = false; stream.getTracks().forEach((track) => track.stop()); voiceSessionRef.current = false; setVoiceSession(false); setError("Could not start microphone capture."); setListening(false); }
+    requestSessionRef.current = false;
   }
 
   return (
