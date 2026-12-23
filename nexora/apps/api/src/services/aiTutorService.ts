@@ -1,4 +1,5 @@
 import env from "../config/env.js";
+import { DEFAULT_TUTOR_MODEL, isPremiumTutorModel } from "@nexora/shared";
 import { AiUsage, TutorConversation, TutorMessage } from "../models/Tutor.js";
 import { recordEvent } from "../models/Progress.js";
 import { badRequest, serviceUnavailable } from "../utils/response.js";
@@ -35,19 +36,40 @@ export async function getUsage(userId: string) {
   return { used: usage?.count ?? 0, limit: env.AI_DAILY_LIMIT, remaining: Math.max(0, env.AI_DAILY_LIMIT - (usage?.count ?? 0)) };
 }
 
-export interface ModelInfo { id: string; name?: string; contextLength?: number }
+export interface ModelInfo { id: string; name?: string; contextLength?: number; premium: boolean; isDefault: boolean }
+function toModelInfo(id: string, name?: string, contextLength?: number): ModelInfo {
+  return { id, name, contextLength, premium: isPremiumTutorModel(id), isDefault: id === (env.OPENROUTER_MODEL || DEFAULT_TUTOR_MODEL) };
+}
+
 export async function listModels(): Promise<{ models: ModelInfo[]; source: "openrouter" | "configured" }> {
-  if (!env.OPENROUTER_API_KEY) return { models: env.OPENROUTER_MODEL ? [{ id: env.OPENROUTER_MODEL, name: undefined, contextLength: undefined }] : [], source: "configured" };
+  if (!env.OPENROUTER_API_KEY) return { models: env.OPENROUTER_MODEL ? [toModelInfo(env.OPENROUTER_MODEL)] : [], source: "configured" };
   try {
     const res = await fetch("https://openrouter.ai/api/v1/models", { headers: { Authorization: `Bearer ${env.OPENROUTER_API_KEY}` } });
     if (!res.ok) throw new Error(String(res.status));
     const json = (await res.json()) as { data?: { id: string; name?: string; context_length?: number }[] };
-    const models = (json.data ?? []).slice(0, 40).map((m) => ({ id: m.id, name: m.name, contextLength: m.context_length }));
-    if (env.OPENROUTER_MODEL && !models.some((m) => m.id === env.OPENROUTER_MODEL)) models.unshift({ id: env.OPENROUTER_MODEL, name: undefined, contextLength: undefined });
-    return { models, source: "openrouter" };
+    const models = (json.data ?? []).slice(0, 40).map((m) => toModelInfo(m.id, m.name, m.context_length));
+    if (env.OPENROUTER_MODEL && !models.some((m) => m.id === env.OPENROUTER_MODEL)) models.unshift(toModelInfo(env.OPENROUTER_MODEL));
+    // Default first, then free models, then premium ones.
+    const rank = (m: ModelInfo) => (m.isDefault ? 0 : m.premium ? 2 : 1);
+    return { models: models.sort((a, b) => rank(a) - rank(b)), source: "openrouter" };
   } catch {
-    return { models: env.OPENROUTER_MODEL ? [{ id: env.OPENROUTER_MODEL, name: undefined, contextLength: undefined }] : [], source: "configured" };
+    return { models: env.OPENROUTER_MODEL ? [toModelInfo(env.OPENROUTER_MODEL)] : [], source: "configured" };
   }
+}
+
+/** A requested model wins only if it looks like a valid OpenRouter id. */
+export function resolveTutorModel(requested?: string): string {
+  if (requested && /^[a-zA-Z0-9._:/-]+$/.test(requested) && requested.length <= 120) return requested;
+  return env.OPENROUTER_MODEL || DEFAULT_TUTOR_MODEL;
+}
+
+/**
+ * Access gate for tutor models. All models are allowed for now.
+ * TODO (subscriptions): when tiers exist, throw 403 here for premium
+ * models (`isPremiumTutorModel`) when the user is on a free plan.
+ */
+export function assertTutorModelAllowed(_model: string): void {
+  // Intentionally open until subscription tiers are introduced.
 }
 
 export async function ensureConversation(userId: string, conversationId?: string, mode = "general", level = "standard", subject?: string, channel = "text") {
@@ -83,7 +105,8 @@ export async function sendTutorMessage(opts: { userId: string; conversationId?: 
   await TutorMessage.create({ conversation: conv._id, user: opts.userId, role: "user", content: opts.message, mode: opts.mode, level: opts.level });
   const history = await buildContext(String(conv._id));
   const system = `${TUTOR_SYSTEM_PROMPTS[opts.mode] ?? TUTOR_SYSTEM_PROMPTS.general} ${LEVEL_INSTRUCTIONS[opts.level] ?? ""}${opts.subject ? ` Focus on ${opts.subject}.` : ""}`;
-  const model = opts.model || env.OPENROUTER_MODEL || "openai/gpt-4o-mini";
+  const model = resolveTutorModel(opts.model);
+  assertTutorModelAllowed(model);
   const res = await callOpenRouter([{ role: "system", content: system }, ...history], model, false);
   const json = (await res.json()) as { choices?: { message?: { content?: string } }[] };
   const reply = json.choices?.[0]?.message?.content ?? "";

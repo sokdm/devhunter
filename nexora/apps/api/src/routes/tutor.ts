@@ -47,7 +47,8 @@ tutorRouter.post("/messages/stream", validateBody(tutorMessageSchema), async (re
     await TutorMessage.create({ conversation: conv._id, user: req.user!.id, role: "user", content: req.body.message, mode: req.body.mode, level: req.body.level });
     const history = await tutor.buildContext(String(conv._id));
     const system = `${tutor.TUTOR_SYSTEM_PROMPTS[req.body.mode] ?? tutor.TUTOR_SYSTEM_PROMPTS.general} ${tutor.LEVEL_INSTRUCTIONS[req.body.level] ?? ""}${req.body.subject ? ` Focus on ${req.body.subject}.` : ""}`;
-    const model = process.env.OPENROUTER_MODEL || "openai/gpt-4o-mini";
+    const model = tutor.resolveTutorModel(req.body.model);
+    tutor.assertTutorModelAllowed(model);
     const upstream = await fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
       headers: { Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, "Content-Type": "application/json", "X-Title": "Nexora AI Tutor" },
