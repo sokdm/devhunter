@@ -6,3 +6,6 @@ coverage/
 *.log
 .DS_Store
 .vscode/
+
+# Nexora-ai- working clone (separate repo, see nexora-ai/)
+nexora-ai/
