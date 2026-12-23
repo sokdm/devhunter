@@ -1,0 +1,104 @@
+# Nexora API — v1 reference (Prompt 1)
+
+Base URL: `http://localhost:4000/api/v1` (set `NEXT_PUBLIC_API_URL` for the web app).
+
+## Conventions
+
+- Success: `{ "success": true, "data": … }` · Paginated: adds `meta: { page, limit, total, totalPages }`
+- Error: `{ "success": false, "error": { "code", "message", "details?" } }`
+- Auth: HttpOnly cookies (`nexora_access`, `nexora_refresh`) or `Authorization: Bearer <access token>`.
+- Rate limits: 300 req / 15 min generally, 30 / 15 min on `/auth`.
+
+## Endpoints
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET | `/health` | — | DB readiness (200 / 503) |
+| GET | `/health/ready` | — | Readiness probe |
+| POST | `/auth/register` | — | Creates user, sends verification email |
+| POST | `/auth/login` | — | Issues cookie session |
+| POST | `/auth/logout` | cookie | Revokes refresh token |
+| POST | `/auth/refresh` | cookie | Rotates refresh token |
+| GET | `/auth/me` | cookie | Current user |
+| POST | `/auth/verify-email` | — | `{ token }` |
+| POST | `/auth/forgot-password` | — | Never reveals account existence |
+| POST | `/auth/reset-password` | — | `{ token, password }` |
+| PATCH | `/auth/onboarding` | cookie | Username, display name, country, language, level, subjects, goals, avatar, `showCountry` |
+| GET | `/users/me` | cookie | |
+| PATCH | `/users/me/profile` | cookie | |
+| GET / PATCH | `/users/me/privacy` | cookie | Visibility controls |
+| GET | `/users/:username` | optional | Public profile, privacy-filtered |
+| GET | `/users` | cookie | Paginated (for rankings) |
+| GET | `/dashboard` | cookie | XP/level/streak/rank/missions/recommendations/competitions |
+| GET | `/catalog/courses` | — | Falls back to built-in demo catalogue if DB is empty |
+| GET | `/catalog/competitions` | — | Upcoming only; no winners invented |
+| GET | `/admin/stats` | `admin:read` | Real MongoDB counts |
+| GET | `/admin/users` | `admin:read` | Paginated user list |
+
+## Running
+
+```sh
+cd nexora
+cp .env.example apps/api/.env   # then set MONGODB_URI (Atlas or local Docker) + JWT secrets
+npm install
+npm run dev:web                 # :3000  (terminal 1)
+npm run dev -w @nexora/api      # :4000  (terminal 2)  — or: npm run dev
+npm run seed -w @nexora/api     # optional catalog + admin seed
+```
+
+## Prompt 2 endpoints
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET / POST / PATCH | `/subjects` | admin `subject:manage` for writes | Configurable subjects & categories |
+| POST | `/learning/courses` | `course:create` | Create course |
+| POST | `/learning/courses/:id/modules` | `course:create` | |
+| POST | `/learning/courses/:id/lessons` | `lesson:create` | Content blocks + prerequisites |
+| GET | `/learning/courses/:id/path` | cookie | Locked / available / completed states |
+| GET / POST | `/learning/lessons/:id[/start|/complete|/bookmark]` | cookie | |
+| GET | `/learning/daily` · `/learning/recommendations` · `/learning/history` · `/learning/bookmarks` | cookie | Daily goals, adaptive rules, history |
+| GET / POST | `/quizzes` · `/quizzes/questions` · `/quizzes/questions/review` | writers `quiz:create` | Question bank + AI draft review |
+| POST | `/quizzes/:id/start` | cookie | Server picks & shuffles questions, strips answers |
+| POST | `/quizzes/attempts/:id/answers` · `/submit` | owner | Autosave; server marks only |
+| GET / POST / PATCH | `/exams` · `/exams/:id/register|start` | writers `exam:create` | Sections, schedule, registration |
+| POST | `/exams/attempts/:id/answers|/submit` | owner | Deadline enforced server-side |
+| PATCH | `/exams/attempts/:id/questions/:index/mark` | `exam:mark` | Manual marking of written answers |
+| GET / POST | `/tutor/models` · `/tutor/usage` · `/tutor/messages` · `/tutor/messages/stream` (SSE) · `/tutor/conversations` | cookie | OpenRouter via backend only; daily limit |
+| POST | `/ai/generate-quiz` | cookie | Drafts only — requires review |
+| GET | `/analytics` | cookie | Subject/topic performance, improvement |
+| GET / PATCH | `/notifications` · `/notifications/preferences` | cookie | In-app notifications + preferences |
+
+## Prompt 3 — Community
+
+| Endpoint | Description |
+|---|---|
+| GET/POST /community/channels, PATCH /community/channels/:id | List, create, edit channels (moderators only for writes) |
+| POST /community/channels/:id/moderators, DELETE .../:username | Channel moderator management |
+| GET/POST /community/channels/:id/messages, /pinned, /poll | Channel history, pinned, polls |
+| POST /community/channels/:id/messages/:messageId/react, /poll, /pin | Reactions, poll votes, pinning |
+| GET/POST /community/groups/:id/messages, /poll, /pinned | Group chat history and posts |
+| GET/POST /friends, /friends/requests, DELETE /friends/:identifier | Friend lifecycle |
+| GET /friends/:identifier/mutual | Mutual friends (privacy-gated) |
+| GET/POST/PATCH /groups, /groups/:id, /join, /invite, /leave, /archive | Group lifecycle |
+| POST /groups/:id/requests/:userId/respond, PATCH/DELETE /groups/:id/members/:userId | Join approvals and roles |
+| GET /discover/students, /discover/groups, /discover/students/:identifier | Discovery and social profiles |
+| POST/GET /moderation/reports, /blocks, /mutes, /warnings, /restrictions, /suspensions, /appeals, /audit-log | Moderation and safety |
+| POST/GET /presence/status, /presence/bulk, /presence/groups/:id | Presence |
+| Socket.IO: channel:join, group:join, chat:send, presence:set | Realtime, JWT-authenticated and room-authorized |
+
+## Prompt 4 — Gamification & competitions
+
+| Endpoint | Description |
+|---|---|
+| GET /gamification/me/summary, /me/xp-history, /me/level-history, /me/streak, /me/badges, /me/league | Personal gamification state |
+| GET /gamification/leaderboards/{global,weekly,monthly,country,friends,group/:id,subject,history} | Server-calculated leaderboards |
+| GET/POST /gamification/tournaments, /:id/register, /:id/paper, /:id/submit | Tournament participation |
+| GET /gamification/rewards/mine, /prizes, /missions, POST /missions/claim | Rewards, prizes, daily missions |
+| GET /gamification/battles/history, POST /battles/schedule | Battle history |
+| Socket.IO: battle:quick, battle:join-room, battle:answer, battle:leave | Live quiz battles |
+| GET/PATCH /admin/gamification/* | XP rules, level thresholds, league configs, badges |
+| POST /admin/tournaments, /:id/transition, /:id/finalize-results, /:id/issue-rewards | Tournament administration |
+| GET/POST/PATCH /admin/prizes, /admin/rewards, POST /admin/rewards/:id/:action | Prizes and reward approvals |
+| GET/POST /admin/announcements, POST /:id/send | Announcements |
+| POST /admin/competitions/weekly/finalize, /archive | Weekly competition reset |
+| POST /admin/users/:id/suspend, /restore | User management (audited) |

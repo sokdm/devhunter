@@ -1,0 +1,24 @@
+# Local development only. Production uses MongoDB Atlas (and managed Redis).
+services:
+  mongo:
+    image: mongo:7
+    container_name: nexora-mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - nexora-mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ ping: 1 }).ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+  redis:
+    image: redis:7-alpine
+    container_name: nexora-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - nexora-redis-data:/data
+volumes:
+  nexora-mongo-data:
+  nexora-redis-data:

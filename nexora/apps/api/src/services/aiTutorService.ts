@@ -1,0 +1,94 @@
+import env from "../config/env.js";
+import { AiUsage, TutorConversation, TutorMessage } from "../models/Tutor.js";
+import { recordEvent } from "../models/Progress.js";
+import { badRequest, serviceUnavailable } from "../utils/response.js";
+
+export const TUTOR_SYSTEM_PROMPTS: Record<string, string> = {
+  general: "You are Nexora's AI tutor. Explain concepts step by step. Ask one follow-up question at the end. Never write assessed work for the student.",
+  mathematics: "You are Nexora's mathematics tutor. Work problems step by step, showing each step and checking understanding. Use plain language, then formal notation. Never give only the final answer.",
+  science: "You are Nexora's science tutor. Explain with everyday examples first, then the underlying principle. Encourage observation and questioning. Never give only the final answer.",
+  languages: "You are Nexora's language tutor. Correct gently, teach patterns, and invite the student to practise sentences. Prefer short, conversational examples.",
+  programming: "You are Nexora's programming tutor. Teach with small runnable examples and explain why each line works. Ask the student to predict the output before running it.",
+  exam_prep: "You are Nexora's exam-preparation tutor. Teach how to approach the question, common traps, and mark-scheme style points. Do not reproduce copyrighted examination papers.",
+};
+export const LEVEL_INSTRUCTIONS: Record<string, string> = {
+  simpler: "Use the simplest possible explanation, short sentences and one idea at a time.",
+  standard: "Use a clear, school-level explanation with an example.",
+  advanced: "Go deeper: include edge cases, alternative methods and why they work.",
+};
+
+export function assertAiConfigured() {
+  if (!env.OPENROUTER_API_KEY) throw serviceUnavailable("AI tutoring is not configured yet (OpenRouter API key missing).");
+}
+export async function checkUsageLimit(userId: string) {
+  const day = new Date().toISOString().slice(0, 10);
+  const usage = await AiUsage.findOneAndUpdate({ user: userId, day }, { $inc: { count: 1 } }, { upsert: true, new: true, setDefaultsOnInsert: true });
+  if (usage.count > env.AI_DAILY_LIMIT) {
+    await AiUsage.updateOne({ _id: usage._id }, { $inc: { count: -1 } });
+    throw badRequest(`Daily AI tutor limit reached (${env.AI_DAILY_LIMIT} messages). Please try again tomorrow.`);
+  }
+  return usage;
+}
+export async function getUsage(userId: string) {
+  const day = new Date().toISOString().slice(0, 10);
+  const usage = await AiUsage.findOne({ user: userId, day }).lean();
+  return { used: usage?.count ?? 0, limit: env.AI_DAILY_LIMIT, remaining: Math.max(0, env.AI_DAILY_LIMIT - (usage?.count ?? 0)) };
+}
+
+export interface ModelInfo { id: string; name?: string; contextLength?: number }
+export async function listModels(): Promise<{ models: ModelInfo[]; source: "openrouter" | "configured" }> {
+  if (!env.OPENROUTER_API_KEY) return { models: env.OPENROUTER_MODEL ? [{ id: env.OPENROUTER_MODEL, name: undefined, contextLength: undefined }] : [], source: "configured" };
+  try {
+    const res = await fetch("https://openrouter.ai/api/v1/models", { headers: { Authorization: `Bearer ${env.OPENROUTER_API_KEY}` } });
+    if (!res.ok) throw new Error(String(res.status));
+    const json = (await res.json()) as { data?: { id: string; name?: string; context_length?: number }[] };
+    const models = (json.data ?? []).slice(0, 40).map((m) => ({ id: m.id, name: m.name, contextLength: m.context_length }));
+    if (env.OPENROUTER_MODEL && !models.some((m) => m.id === env.OPENROUTER_MODEL)) models.unshift({ id: env.OPENROUTER_MODEL, name: undefined, contextLength: undefined });
+    return { models, source: "openrouter" };
+  } catch {
+    return { models: env.OPENROUTER_MODEL ? [{ id: env.OPENROUTER_MODEL, name: undefined, contextLength: undefined }] : [], source: "configured" };
+  }
+}
+
+export async function ensureConversation(userId: string, conversationId?: string, mode = "general", level = "standard", subject?: string, channel = "text") {
+  if (conversationId) {
+    const conv = await TutorConversation.findOne({ _id: conversationId, user: userId });
+    if (!conv) throw badRequest("Conversation not found");
+    return conv;
+  }
+  return TutorConversation.create({ user: userId, mode, level, subject, channel, title: "New conversation" });
+}
+
+export async function buildContext(conversationId: string, limit = 10) {
+  const history = await TutorMessage.find({ conversation: conversationId }).sort({ createdAt: 1 }).limit(limit).lean();
+  return history.map((m) => ({ role: m.role, content: m.content }));
+}
+
+async function callOpenRouter(messages: { role: string; content: string }[], model: string, stream: boolean): Promise<Response> {
+  const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${env.OPENROUTER_API_KEY}`, "Content-Type": "application/json", "X-Title": "Nexora AI Tutor" },
+    body: JSON.stringify({ model, messages, stream, temperature: 0.7, max_tokens: 1200 }),
+  });
+  if (!res.ok) throw serviceUnavailable(`AI gateway returned ${res.status}`);
+  return res;
+}
+
+export async function sendTutorMessage(opts: { userId: string; conversationId?: string; message: string; mode: string; level: string; subject?: string; channel?: string; model?: string }) {
+  assertAiConfigured();
+  await checkUsageLimit(opts.userId);
+  const conv = await ensureConversation(opts.userId, opts.conversationId, opts.mode, opts.level, opts.subject, opts.channel ?? "text");
+  if (!opts.conversationId) conv.title = opts.message.slice(0, 60);
+  await conv.save();
+  await TutorMessage.create({ conversation: conv._id, user: opts.userId, role: "user", content: opts.message, mode: opts.mode, level: opts.level });
+  const history = await buildContext(String(conv._id));
+  const system = `${TUTOR_SYSTEM_PROMPTS[opts.mode] ?? TUTOR_SYSTEM_PROMPTS.general} ${LEVEL_INSTRUCTIONS[opts.level] ?? ""}${opts.subject ? ` Focus on ${opts.subject}.` : ""}`;
+  const model = opts.model || env.OPENROUTER_MODEL || "openai/gpt-4o-mini";
+  const res = await callOpenRouter([{ role: "system", content: system }, ...history], model, false);
+  const json = (await res.json()) as { choices?: { message?: { content?: string } }[] };
+  const reply = json.choices?.[0]?.message?.content ?? "";
+  if (!reply) throw serviceUnavailable("The AI tutor returned an empty response");
+  const saved = await TutorMessage.create({ conversation: conv._id, user: opts.userId, role: "assistant", content: reply, mode: opts.mode, level: opts.level, model });
+  await recordEvent({ user: opts.userId as never, type: "tutor_message", subject: opts.subject });
+  return { conversationId: String(conv._id), message: saved };
+}

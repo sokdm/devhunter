@@ -1,0 +1,53 @@
+import { User } from "../models/User.js";
+import { LearningEvent } from "../models/Progress.js";
+import { XpTransaction } from "../models/Gamification.js";
+import { localDayKey } from "@nexora/shared";
+import { awardXp } from "./xpService.js";
+import { recordActivity } from "./streakService.js";
+
+interface Mission { id: string; title: string; description: string; xp: number; progress: number; target: number; completed: boolean; claimed: boolean }
+
+async function dayBounds(dayKey: string, timeZone: string): Promise<{ start: Date; end: Date }> {
+  // Approximate the user's local day with a UTC window around the local date.
+  const start = new Date(`${dayKey}T00:00:00Z`);
+  return { start, end: new Date(start.getTime() + 86400000) };
+}
+
+export async function dailyMissions(userId: string): Promise<{ dayKey: string; missions: Mission[] }> {
+  const user = await User.findById(userId).select("timeZone").lean();
+  const timeZone = user?.timeZone ?? "UTC";
+  const dayKey = localDayKey(new Date(), timeZone);
+  const { start, end } = await dayBounds(dayKey, timeZone);
+  const [lessons, quizzes, exams] = await Promise.all([
+    LearningEvent.countDocuments({ user: userId, type: "lesson_completed", createdAt: { $gte: start, $lt: end } }),
+    LearningEvent.countDocuments({ user: userId, type: "quiz_attempted", createdAt: { $gte: start, $lt: end } }),
+    LearningEvent.countDocuments({ user: userId, type: "exam_attempted", createdAt: { $gte: start, $lt: end } }),
+  ]);
+  const claimed = new Set(
+    (await XpTransaction.find({ user: userId, source: "mission", sourceRef: { $regex: `^mission:${dayKey}:` } }).select("sourceRef").lean())
+      .map((t) => t.sourceRef.replace(`mission:${dayKey}:`, "")),
+  );
+  const mk = (id: string, title: string, description: string, xp: number, progress: number, target: number): Mission => ({
+    id, title, description, xp, progress: Math.min(progress, target), target,
+    completed: progress >= target, claimed: claimed.has(id),
+  });
+  return {
+    dayKey,
+    missions: [
+      mk("lesson_1", "Learn something new", "Complete 1 lesson today.", 15, lessons, 1),
+      mk("quiz_1", "Test yourself", "Submit 1 quiz attempt today.", 15, quizzes, 1),
+      mk("exam_1", "Exam practice", "Attempt an examination today.", 20, exams, 1),
+    ],
+  };
+}
+
+export async function claimMission(userId: string, missionId: string) {
+  const { dayKey, missions } = await dailyMissions(userId);
+  const mission = missions.find((m) => m.id === missionId);
+  if (!mission) throw Object.assign(new Error("Mission not found"), { status: 404 });
+  if (!mission.completed) throw Object.assign(new Error("Mission is not complete yet"), { status: 409 });
+  const awarded = await awardXp(userId, { source: "mission", sourceRef: `mission:${dayKey}:${missionId}`, amount: mission.xp });
+  if (!awarded) throw Object.assign(new Error("Mission already claimed"), { status: 409 });
+  void recordActivity(userId).catch(() => undefined);
+  return { ok: true, xpAwarded: awarded };
+}

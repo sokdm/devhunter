@@ -1,0 +1,150 @@
+import { Router } from "express";
+import type { Request } from "express";
+import { requireAuth, requirePermission } from "../middleware/auth.js";
+import { validateBody } from "../middleware/validate.js";
+import { send } from "../utils/response.js";
+import { xpRulesUpdateSchema, levelThresholdsSchema, leagueConfigSchema, achievementCreateSchema, tournamentCreateSchema, prizeCreateSchema, announcementCreateSchema, type TournamentStatus } from "@nexora/shared";
+import { getSettings, saveSettings } from "../services/gamificationSettings.js";
+import { seedAchievements, awardBadge, badgeCatalog } from "../services/achievementService.js";
+import { Achievement, UserAchievement, Prize, Reward } from "../models/Gamification.js";
+import { User } from "../models/User.js";
+import * as tournaments from "../services/tournamentService.js";
+import * as prizes from "../services/prizeService.js";
+import * as announcements from "../services/announcementService.js";
+import * as weeklyReset from "../services/weeklyResetService.js";
+import { audit } from "../services/moderationService.js";
+import { Types } from "mongoose";
+
+const router = Router();
+router.use(requireAuth);
+
+router.get("/gamification/settings", requirePermission("gamification:manage"), async (_req: Request, res, next) => {
+  try { send(res, await getSettings()); } catch (e) { next(e); }
+});
+router.patch("/gamification/xp-rules", requirePermission("gamification:manage"), validateBody(xpRulesUpdateSchema), async (req: Request, res, next) => {
+  try {
+    const settings = await saveSettings({ xpRules: req.body.rules });
+    await audit(new Types.ObjectId(req.user!.id), "gamification.xp_rules", "settings", "xp-rules", { rules: req.body.rules.length });
+    send(res, settings);
+  } catch (e) { next(e); }
+});
+router.patch("/gamification/level-thresholds", requirePermission("gamification:manage"), validateBody(levelThresholdsSchema), async (req: Request, res, next) => {
+  try {
+    const settings = await saveSettings({ levelThresholds: req.body.thresholds });
+    await audit(new Types.ObjectId(req.user!.id), "gamification.levels", "settings", "level-thresholds", { levels: req.body.thresholds.length });
+    send(res, settings);
+  } catch (e) { next(e); }
+});
+router.patch("/gamification/league-configs", requirePermission("gamification:manage"), validateBody(leagueConfigSchema), async (req: Request, res, next) => {
+  try {
+    const settings = await saveSettings({ leagueConfigs: req.body.configs });
+    await audit(new Types.ObjectId(req.user!.id), "gamification.leagues", "settings", "league-configs", { leagues: req.body.configs.length });
+    send(res, settings);
+  } catch (e) { next(e); }
+});
+
+router.get("/gamification/badges", requirePermission("gamification:manage"), async (_req: Request, res, next) => {
+  try { send(res, await badgeCatalog()); } catch (e) { next(e); }
+});
+router.post("/gamification/badges/seed", requirePermission("gamification:manage"), async (_req: Request, res, next) => {
+  try { await seedAchievements(); send(res, { ok: true }); } catch (e) { next(e); }
+});
+router.post("/gamification/badges", requirePermission("gamification:manage"), validateBody(achievementCreateSchema), async (req: Request, res, next) => {
+  try {
+    const badge = await Achievement.create(req.body);
+    await audit(new Types.ObjectId(req.user!.id), "badge.create", "achievement", req.body.key);
+    send(res, badge, 201);
+  } catch (e) { next(e); }
+});
+router.patch("/gamification/badges/:key", requirePermission("gamification:manage"), async (req: Request, res, next) => {
+  try {
+    const badge = await Achievement.findOneAndUpdate({ key: req.params.key }, { $set: req.body }, { new: true });
+    if (!badge) throw Object.assign(new Error("Badge not found"), { status: 404 });
+    send(res, badge);
+  } catch (e) { next(e); }
+});
+router.post("/gamification/badges/award", requirePermission("gamification:manage"), async (req: Request, res, next) => {
+  try {
+    const created = await awardBadge(String(req.body.userId), String(req.body.badgeKey), "awarded", req.user!.id);
+    if (!created) throw Object.assign(new Error("User already has this badge"), { status: 409 });
+    await audit(new Types.ObjectId(req.user!.id), "badge.award", "user", String(req.body.userId), { badgeKey: req.body.badgeKey });
+    send(res, created, 201);
+  } catch (e) { next(e); }
+});
+router.delete("/gamification/badges/:userId/:badgeKey", requirePermission("gamification:manage"), async (req: Request, res, next) => {
+  try {
+    // Audited correction only — the audit log records the revocation.
+    await UserAchievement.deleteOne({ user: req.params.userId, badgeKey: req.params.badgeKey });
+    await audit(new Types.ObjectId(req.user!.id), "badge.revoke", "user", req.params.userId, { badgeKey: req.params.badgeKey });
+    send(res, { ok: true });
+  } catch (e) { next(e); }
+});
+
+router.post("/tournaments", requirePermission("tournament:manage"), validateBody(tournamentCreateSchema), async (req: Request, res, next) => {
+  try { send(res, await tournaments.createTournament({ _id: new Types.ObjectId(req.user!.id) }, req.body), 201); } catch (e) { next(e); }
+});
+router.post("/tournaments/:id/transition", requirePermission("tournament:manage"), async (req: Request, res, next) => {
+  try { send(res, await tournaments.transitionTournament({ _id: new Types.ObjectId(req.user!.id) }, req.params.id, req.body.to as TournamentStatus)); } catch (e) { next(e); }
+});
+router.post("/tournaments/:id/finalize-results", requirePermission("tournament:manage"), async (req: Request, res, next) => {
+  try { send(res, await tournaments.finalizeTournamentResults({ _id: new Types.ObjectId(req.user!.id) }, req.params.id)); } catch (e) { next(e); }
+});
+router.post("/tournaments/:id/issue-rewards", requirePermission("tournament:manage"), async (req: Request, res, next) => {
+  try { send(res, await tournaments.issueTournamentRewards({ _id: new Types.ObjectId(req.user!.id) }, req.params.id)); } catch (e) { next(e); }
+});
+
+router.get("/prizes", requirePermission("prize:manage"), async (_req: Request, res, next) => {
+  try { send(res, await prizes.listPrizes()); } catch (e) { next(e); }
+});
+router.post("/prizes", requirePermission("prize:manage"), validateBody(prizeCreateSchema), async (req: Request, res, next) => {
+  try { send(res, await prizes.createPrize(req.body), 201); } catch (e) { next(e); }
+});
+router.patch("/prizes/:id", requirePermission("prize:manage"), async (req: Request, res, next) => {
+  try { send(res, await prizes.updatePrize(req.params.id, req.body)); } catch (e) { next(e); }
+});
+router.get("/rewards", requirePermission("prize:manage"), async (req: Request, res, next) => {
+  try { send(res, await prizes.listRewards(typeof req.query.status === "string" ? { status: req.query.status } : undefined)); } catch (e) { next(e); }
+});
+router.post("/rewards/:id/:action", requirePermission("prize:manage"), async (req: Request, res, next) => {
+  try { send(res, await prizes.transitionReward({ _id: new Types.ObjectId(req.user!.id) }, req.params.id, req.params.action as "verify" | "approve" | "fulfill" | "reject" | "cancel", req.body?.note)); } catch (e) { next(e); }
+});
+router.post("/rewards/manual", requirePermission("prize:manage"), async (req: Request, res, next) => {
+  try { send(res, await prizes.awardManualReward({ _id: new Types.ObjectId(req.user!.id) }, String(req.body.userId), req.body.prizeId, req.body.note), 201); } catch (e) { next(e); }
+});
+
+router.get("/announcements", requirePermission("announcement:manage"), async (_req: Request, res, next) => {
+  try { send(res, await announcements.listAnnouncements()); } catch (e) { next(e); }
+});
+router.post("/announcements", requirePermission("announcement:manage"), validateBody(announcementCreateSchema), async (req: Request, res, next) => {
+  try { send(res, await announcements.createAnnouncement({ _id: new Types.ObjectId(req.user!.id) }, req.body), 201); } catch (e) { next(e); }
+});
+router.post("/announcements/:id/send", requirePermission("announcement:manage"), async (req: Request, res, next) => {
+  try { send(res, await announcements.sendAnnouncement(req.params.id)); } catch (e) { next(e); }
+});
+
+router.post("/competitions/weekly/finalize", requirePermission("competition:manage"), async (req: Request, res, next) => {
+  try { send(res, await weeklyReset.finalizeWeek(String(req.body.weekKey ?? await weeklyReset.previousWeekKey()), req.user!.id)); } catch (e) { next(e); }
+});
+router.post("/competitions/weekly/archive", requirePermission("competition:manage"), async (req: Request, res, next) => {
+  try { send(res, await weeklyReset.archiveWeek(String(req.body.weekKey), req.user!.id)); } catch (e) { next(e); }
+});
+
+// User management: suspend / ban / restore (audited, backend-enforced).
+router.post("/users/:id/suspend", requirePermission("user:ban"), async (req: Request, res, next) => {
+  try {
+    const user = await User.findByIdAndUpdate(req.params.id, { $set: { status: "suspended" } }, { new: true });
+    if (!user) throw Object.assign(new Error("User not found"), { status: 404 });
+    await audit(new Types.ObjectId(req.user!.id), "user.suspend", "user", req.params.id);
+    send(res, { ok: true, status: user.status });
+  } catch (e) { next(e); }
+});
+router.post("/users/:id/restore", requirePermission("user:ban"), async (req: Request, res, next) => {
+  try {
+    const user = await User.findByIdAndUpdate(req.params.id, { $set: { status: "active" } }, { new: true });
+    if (!user) throw Object.assign(new Error("User not found"), { status: 404 });
+    await audit(new Types.ObjectId(req.user!.id), "user.restore", "user", req.params.id);
+    send(res, { ok: true, status: user.status });
+  } catch (e) { next(e); }
+});
+
+export default router;

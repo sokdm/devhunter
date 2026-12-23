@@ -1,0 +1,19 @@
+{
+  "name": "Nexora — Learn together. Compete globally.",
+  "short_name": "Nexora",
+  "description": "Global learning, competition and student community platform.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0b0a1a",
+  "theme_color": "#4a44d8",
+  "icons": [
+    { "src": "/logo.png", "sizes": "2048x2048", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "2048x2048", "type": "image/png", "purpose": "maskable" },
+    { "src": "/apple-touch-icon.png", "sizes": "2048x2048", "type": "image/png", "purpose": "any" }
+  ],
+  "categories": ["education", "social", "productivity"],
+  "lang": "en"
+}
