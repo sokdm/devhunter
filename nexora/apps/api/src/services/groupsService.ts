@@ -56,8 +56,11 @@ export async function listDiscover(opts: { category?: string; subject?: string; 
   if (opts.visibility && opts.visibility !== "private") q.visibility = opts.visibility;
   if (opts.category) q.category = opts.category;
   if (opts.subject) q.subject = opts.subject;
-  if (opts.search) q.$or = [{ name: { $regex: opts.search, $options: "i" } }, { description: { $regex: opts.search, $options: "i" } }];
-  return Group.find(q).sort({ memberCount: -1, updatedAt: -1 }).limit(opts.limit ?? 24).lean();
+  if (opts.search) {
+    const safeSearch = opts.search.slice(0, 80).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    q.$or = [{ name: { $regex: safeSearch, $options: "i" } }, { description: { $regex: safeSearch, $options: "i" } }];
+  }
+  return Group.find(q).sort({ memberCount: -1, updatedAt: -1 }).limit(Math.min(Math.max(opts.limit ?? 24, 1), 100)).lean();
 }
 
 export async function myGroups(me: IUser) {
@@ -192,11 +195,14 @@ export async function createGroupQuiz(me: IUser, groupId: string, data: { title:
   const membership = await assertCanPostInGroup(me, groupId);
   if (membership.role === "member") throw Object.assign(new Error("Only group moderators or the owner can create group quizzes"), { status: 403 });
   if (!data.questionIds.length) throw Object.assign(new Error("Select at least one question"), { status: 400 });
+  const ids = [...new Set(data.questionIds)];
+  const published = await import("../models/Question.js").then(({ Question }) => Question.countDocuments({ _id: { $in: ids }, status: "published" }));
+  if (published !== ids.length) throw Object.assign(new Error("Every group quiz question must be published"), { status: 400 });
   const quiz = await Quiz.create({
     title: data.title, description: data.description ?? "", subject: data.subject ?? "General", group: new Types.ObjectId(groupId),
     type: "practice", status: "published", timeLimitSeconds: data.timeLimitSeconds ?? 600,
-    passMark: data.passMark ?? 50, questionCount: data.questionIds.length, createdBy: me._id,
-    questionIds: data.questionIds.map((q) => new Types.ObjectId(q)),
+    passMark: data.passMark ?? 50, questionCount: ids.length, createdBy: me._id,
+    questionIds: ids.map((q) => new Types.ObjectId(q)),
   });
   return quiz;
 }

@@ -1,7 +1,7 @@
 import env from "../config/env.js";
 import { Question } from "../models/Question.js";
 import { Quiz } from "../models/Quiz.js";
-import { assertAiConfigured } from "./aiTutorService.js";
+import { assertAiConfigured, checkUsageLimit } from "./aiTutorService.js";
 import { badRequest, serviceUnavailable } from "../utils/response.js";
 
 interface GeneratedQuestion {
@@ -13,6 +13,7 @@ interface GeneratedQuestion {
  *  reviewed/approved by an admin or instructor before it can be published. */
 export async function generateDraftQuiz(opts: { userId: string; subject: string; topic: string; difficulty: string; count: number; lessonId?: string }) {
   assertAiConfigured();
+  await checkUsageLimit(opts.userId);
   const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     headers: { Authorization: `Bearer ${env.OPENROUTER_API_KEY}`, "Content-Type": "application/json", "X-Title": "Nexora AI Quiz Generation" },

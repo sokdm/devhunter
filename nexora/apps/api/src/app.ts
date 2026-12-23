@@ -13,7 +13,15 @@ export function createApp() {
   const app = express();
   if (env.NODE_ENV === "production") app.set("trust proxy", 1);
   app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
-  app.use(cors({ origin: allowedOrigins.length ? allowedOrigins : true, credentials: true }));
+  app.use(cors({
+    origin: (origin, callback) => {
+      // Same-origin/server-to-server requests have no Origin header. Browser
+      // origins must match the explicit allowlist whenever it is configured.
+      if (!origin || allowedOrigins.length === 0 || allowedOrigins.includes(origin)) return callback(null, true);
+      return callback(new Error("Origin is not allowed by CORS"));
+    },
+    credentials: true,
+  }));
   app.use(express.json({ limit: "1mb" }));
   app.use(express.urlencoded({ extended: true }));
   app.use(cookieParser());

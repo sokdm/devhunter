@@ -122,7 +122,7 @@ export async function enrollMfa(userId: string) {
 
 export async function confirmMfa(userId: string, code: string) {
   const user = await User.findById(userId).select("+mfaSecretEnc");
-  if (!user || !user.mfaSecretEnc) throw unauthorized("Enrol in multi-factor authentication first");
+  if (!user || !["admin", "super_admin"].includes(user.role) || !user.mfaSecretEnc) throw unauthorized("Enrol in multi-factor authentication first");
   if (!verifyTotp(decryptSecret(user.mfaSecretEnc), code)) throw unauthorized("Invalid authenticator code");
   await User.updateOne({ _id: userId }, { $set: { mfaEnabled: true } });
   return { ok: true, mfaEnabled: true };
@@ -130,6 +130,7 @@ export async function confirmMfa(userId: string, code: string) {
 
 export async function disableMfa(userId: string, password: string) {
   const user = await User.findById(userId).select("+passwordHash");
+  if (user && !["admin", "super_admin"].includes(user.role)) throw unauthorized("Multi-factor authentication is available to administrators only");
   if (!user || !(await verifyPassword(password, user.passwordHash))) throw unauthorized("Invalid password");
   await User.updateOne({ _id: userId }, { $set: { mfaEnabled: false, mfaSecretEnc: undefined } });
   return { ok: true, mfaEnabled: false };
@@ -218,6 +219,11 @@ export async function resetPasswordWithOtp(email: string, code: string, password
 
 export async function completeOnboarding(userId: string, input: OnboardingInput) {
   const update: Record<string, unknown> = { onboardingCompleted: true };
+  if (input.timeZone !== undefined) {
+    try { new Intl.DateTimeFormat("en", { timeZone: input.timeZone }); }
+    catch { throw badRequest("Invalid time zone"); }
+    update.timeZone = input.timeZone;
+  }
   if (input.username) {
     const clash = await User.findOne({ username: input.username.toLowerCase(), _id: { $ne: userId } }).select("_id").lean();
     if (clash) throw conflict("That username is taken");

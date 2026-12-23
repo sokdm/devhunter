@@ -16,6 +16,7 @@ export async function getPublishedExam(examId: string) {
 export async function registerForExam(examId: string, userId: string) {
   const exam = await getPublishedExam(examId);
   const now = new Date();
+  if (!exam.requiresRegistration) throw badRequest("This examination does not require registration");
   if (now < exam.opensAt || now > exam.closesAt) throw badRequest("Registration is not open for this examination");
   const existing = await ExamRegistration.findOne({ user: userId, exam: examId });
   if (existing) return existing;
@@ -34,7 +35,7 @@ export async function startExamAttempt(examId: string, userId: string) {
   if (existing) return { attempt: existing, exam };
   const attempt = await ExamAttempt.create({
     user: userId, exam: examId, status: "in_progress", startedAt: now,
-    deadline: new Date(now.getTime() + exam.durationSeconds * 1000),
+    deadline: new Date(Math.min(now.getTime() + exam.durationSeconds * 1000, exam.closesAt.getTime())),
   });
   return { attempt, exam };
 }
@@ -52,7 +53,11 @@ export async function saveExamAnswers(attemptId: string, userId: string, answers
   if (attempt.status !== "in_progress") throw badRequest("This attempt has already been submitted");
   if (attempt.deadline && attempt.deadline.getTime() < Date.now()) throw badRequest("Time has expired — the attempt will be submitted automatically");
   attempt.answers = { ...attempt.answers, ...answers };
-  if (typeof currentSection === "number") attempt.currentSection = currentSection;
+  if (typeof currentSection === "number") {
+    const exam = await Exam.findById(attempt.exam).select("sections").lean();
+    if (!exam || currentSection >= exam.sections.length) throw badRequest("Invalid examination section");
+    attempt.currentSection = currentSection;
+  }
   await attempt.save();
   return attempt;
 }
@@ -94,18 +99,24 @@ export async function ensureNotExpired(attemptId: string, userId: string) {
   return attempt;
 }
 
-export async function manuallyMarkWritten(attemptId: string, questionIndex: number, marksAwarded: number) {
+export async function manuallyMarkWritten(attemptId: string, questionIndex: number, marksAwarded: number, feedback?: string) {
   const attempt = await ExamAttempt.findById(attemptId);
   if (!attempt || attempt.status === "in_progress") throw badRequest("Only submitted attempts can be manually marked");
   const result = attempt.results[questionIndex];
   if (!result || result.correct !== null) throw badRequest("This question is not awaiting manual marking");
-  result.marksAwarded = Math.min(marksAwarded, result.maxMarks);
-  result.correct = marksAwarded > 0;
+  result.marksAwarded = Math.min(Math.max(0, marksAwarded), result.maxMarks);
+  result.correct = result.marksAwarded > 0;
+  if (feedback !== undefined) (result as typeof result & { feedback?: string }).feedback = feedback;
   attempt.score = attempt.results.reduce((s, r) => s + r.marksAwarded, 0);
   attempt.maxScore = attempt.results.reduce((s, r) => s + r.maxMarks, 0);
   attempt.percentage = attempt.maxScore ? Math.round((attempt.score / attempt.maxScore) * 100) : 0;
   attempt.manuallyMarked = attempt.results.some((r) => r.correct === null);
-  attempt.passed = !attempt.manuallyMarked && attempt.percentage >= 50;
+  const exam = await Exam.findById(attempt.exam).select("passMark").lean();
+  attempt.passed = !attempt.manuallyMarked && attempt.percentage >= (exam?.passMark ?? 50);
   await attempt.save();
+  if (!attempt.manuallyMarked && attempt.passed && !attempt.awardedXp) {
+    attempt.awardedXp = await awardXp(String(attempt.user), { source: "exam", sourceRef: `exam:${attempt._id}`, amount: 50, subject: exam?.subject });
+    await attempt.save();
+  }
   return attempt;
 }

@@ -82,7 +82,7 @@ examsRouter.get("/my/history", requireAuth, async (req, res, next) => {
 // Manual marking for written answers
 examsRouter.patch("/attempts/:attemptId/questions/:index/mark", requireAuth, requirePermission("exam:mark"), validateBody(manualMarkSchema), async (req, res, next) => {
   try {
-    const a = await examService.manuallyMarkWritten(req.params.attemptId, Number(req.params.index), req.body.marksAwarded);
+    const a = await examService.manuallyMarkWritten(req.params.attemptId, Number(req.params.index), req.body.marksAwarded, req.body.feedback);
     return send(res, { id: String(a._id), score: a.score, percentage: a.percentage, passed: a.passed, manuallyMarked: a.manuallyMarked });
   } catch (e) { next(e); }
 });

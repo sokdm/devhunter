@@ -184,7 +184,7 @@ export const Tournament: Model<ITournament> = (mongoose.models.Tournament as Mod
 export interface ITournamentEntry {
   _id: Types.ObjectId; tournament: Types.ObjectId; user: Types.ObjectId;
   status: "registered" | "completed" | "disqualified"; score: number; correct: number; total: number;
-  percentage: number; rank?: number; timeSpentSeconds?: number; submittedAt?: Date; createdAt?: Date; updatedAt?: Date;
+  percentage: number; rank?: number; timeSpentSeconds?: number; startedAt?: Date; submittedAt?: Date; createdAt?: Date; updatedAt?: Date;
 }
 const entrySchema = new Schema<ITournamentEntry>(
   {
@@ -192,7 +192,7 @@ const entrySchema = new Schema<ITournamentEntry>(
     user: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
     status: { type: String, enum: ["registered", "completed", "disqualified"], default: "registered" },
     score: { type: Number, default: 0 }, correct: { type: Number, default: 0 }, total: { type: Number, default: 0 },
-    percentage: { type: Number, default: 0 }, rank: Number, timeSpentSeconds: Number, submittedAt: Date,
+    percentage: { type: Number, default: 0 }, rank: Number, timeSpentSeconds: Number, startedAt: Date, submittedAt: Date,
   },
   { timestamps: true, versionKey: false },
 );

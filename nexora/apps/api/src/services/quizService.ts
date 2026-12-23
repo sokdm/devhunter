@@ -60,6 +60,13 @@ export async function saveQuizAnswers(attemptId: string, userId: string, answers
 export async function submitQuizAttempt(attemptId: string, userId: string) {
   const attempt = assertOwnAttempt(await QuizAttempt.findById(attemptId), userId);
   if (attempt.status !== "in_progress") return attempt; // idempotent
+  if (attempt.deadline && attempt.deadline.getTime() < Date.now()) {
+    attempt.status = "expired";
+    attempt.submittedAt = new Date();
+    attempt.timeSpentSeconds = Math.max(0, Math.round((attempt.submittedAt.getTime() - attempt.startedAt.getTime()) / 1000));
+    await attempt.save();
+    throw badRequest("Time has expired. This attempt was closed without accepting answers.");
+  }
   const quiz = await Quiz.findById(attempt.quiz).lean();
   if (!quiz) throw notFound("Quiz not found");
   const questions = await Question.find({ _id: { $in: attempt.questionIds } }).lean();
@@ -68,10 +75,9 @@ export async function submitQuizAttempt(attemptId: string, userId: string) {
   ordered.forEach((q, i) => { if (q.explanation) explanations[String(i)] = q.explanation; });
   const results = markAnswers(ordered as unknown as import("@nexora/shared").StoredQuestion[], attempt.answers, explanations);
   const { earned, total, percentage, pendingManual } = scoreFromResults(results);
-  const expired = Boolean(attempt.deadline && attempt.deadline.getTime() < Date.now());
   attempt.results = results; attempt.score = earned; attempt.maxScore = total; attempt.percentage = percentage;
   attempt.passed = pendingManual === 0 && percentage >= (quiz.passMark ?? 50);
-  attempt.status = expired ? "expired" : "submitted";
+  attempt.status = "submitted";
   attempt.submittedAt = new Date();
   attempt.timeSpentSeconds = Math.max(0, Math.round((attempt.submittedAt.getTime() - attempt.startedAt.getTime()) / 1000));
   if (!attempt.awardedXp && percentage >= 50) {
@@ -96,6 +102,12 @@ export async function submitQuizAttempt(attemptId: string, userId: string) {
 
 export async function getAttemptResults(attemptId: string, userId: string) {
   const attempt = assertOwnAttempt(await QuizAttempt.findById(attemptId), userId);
+  if (attempt.status === "in_progress" && attempt.deadline && attempt.deadline.getTime() < Date.now()) {
+    attempt.status = "expired";
+    attempt.submittedAt = new Date();
+    attempt.timeSpentSeconds = Math.max(0, Math.round((attempt.submittedAt.getTime() - attempt.startedAt.getTime()) / 1000));
+    await attempt.save();
+  }
   if (attempt.status === "in_progress") throw badRequest("Attempt is still in progress");
   const questions = await Question.find({ _id: { $in: attempt.questionIds } }).lean();
   const ordered = attempt.questionIds.map((id) => questions.find((q) => String(q._id) === String(id))).filter(Boolean) as typeof questions;

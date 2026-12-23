@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { z } from "zod";
 import { requireAuth } from "../middleware/auth.js";
 import type { Request } from "express";
 import { validateBody } from "../middleware/validate.js";
@@ -19,7 +20,7 @@ router.get("/reports", async (req: Request, res, next) => {
   try { send(res, await mod.listReports(await loadMe(req.user!.id), { status: typeof req.query.status === "string" ? req.query.status : undefined })); } catch (e) { next(e); }
 });
 
-router.post("/reports/:id/resolve", async (req: Request, res, next) => {
+router.post("/reports/:id/resolve", validateBody(z.object({ resolution: z.enum(["resolved", "dismissed"]), note: z.string().max(1000).optional() })), async (req: Request, res, next) => {
   try { send(res, await mod.resolveReport(await loadMe(req.user!.id), req.params.id, req.body?.resolution, req.body?.note)); } catch (e) { next(e); }
 });
 
@@ -59,7 +60,7 @@ router.get("/appeals", async (req: Request, res, next) => {
   try { send(res, await mod.listAppeals(await loadMe(req.user!.id))); } catch (e) { next(e); }
 });
 
-router.post("/appeals/:id/resolve", async (req: Request, res, next) => {
+router.post("/appeals/:id/resolve", validateBody(z.object({ decision: z.enum(["accepted", "rejected"]), note: z.string().max(1000).optional() })), async (req: Request, res, next) => {
   try { send(res, await mod.resolveAppeal(await loadMe(req.user!.id), req.params.id, req.body?.decision, req.body?.note)); } catch (e) { next(e); }
 });
 

@@ -116,6 +116,7 @@ async function loadAndPopulate(id: Types.ObjectId) {
 
 export async function sendMessage(me: IUser, scope: Scope, data: { content: string; replyTo?: string; kind?: string; resource?: { name: string; url: string; kind: string } }) {
   await assertCanChat(me);
+  await assertScopeAccess(me, scope);
   if (!rateLimitChat(String(me._id))) throw Object.assign(new Error("You are sending messages too quickly. Please slow down."), { status: 429 });
   const recent = await ChatMessage.find(scopeQuery(scope)).sort({ createdAt: -1 }).limit(10).lean();
   if (isSpammyRecent(recent.map((r) => ({ createdAt: r.createdAt! })), 60_000, 6)) throw Object.assign(new Error("You are posting too often. Please wait a moment before posting again."), { status: 429 });
@@ -132,6 +133,8 @@ export async function sendMessage(me: IUser, scope: Scope, data: { content: stri
     if (!parent) throw Object.assign(new Error("Reply target not found"), { status: 404 });
     if (await findBlockedPair(me._id, parent.author)) throw Object.assign(new Error("You cannot reply to this message"), { status: 403 });
   }
+  if (data.resource && (data.kind ?? "text") !== "resource") throw Object.assign(new Error("Resource details require a resource message"), { status: 400 });
+  if (data.kind === "resource" && !data.resource) throw Object.assign(new Error("Resource details are required"), { status: 400 });
   const doc = await ChatMessage.create({
     ...scopeQuery(scope), author: me._id, content: data.content.trim().slice(0, 2000),
     kind: data.kind ?? "text", replyTo: data.replyTo ? new Types.ObjectId(data.replyTo) : undefined,
@@ -144,6 +147,7 @@ export async function sendMessage(me: IUser, scope: Scope, data: { content: stri
 
 export async function createPoll(me: IUser, scope: Scope, data: { question: string; options: string[] }) {
   await assertCanChat(me);
+  await assertScopeAccess(me, scope);
   screenOrThrow(data.question + " " + data.options.join(" "));
   if (data.options.length < 2 || data.options.length > 6) throw Object.assign(new Error("Polls need between 2 and 6 options"), { status: 400 });
   if (scope.type === "channel") {
@@ -161,9 +165,13 @@ export async function createPoll(me: IUser, scope: Scope, data: { question: stri
 }
 
 export async function listMessages(scope: Scope, opts: { before?: string; limit?: number }) {
-  const limit = Math.min(opts.limit ?? 30, 50);
+  const limit = Math.max(1, Math.min(opts.limit ?? 30, 50));
   const query: Record<string, unknown> = { ...scopeQuery(scope), deleted: false };
-  if (opts.before) query.createdAt = { $lt: new Date(opts.before) };
+  if (opts.before) {
+    const before = new Date(opts.before);
+    if (Number.isNaN(before.getTime())) throw Object.assign(new Error("Invalid message cursor"), { status: 400 });
+    query.createdAt = { $lt: before };
+  }
   const docs = await ChatMessage.find(query).sort({ createdAt: -1 }).limit(limit)
     .populate("author", "username displayName avatarUrl country totalXp currentStreak privacy").lean();
   return { messages: docs.reverse().map((d: any) => serializeMessage(d)), hasMore: docs.length === limit };
@@ -175,9 +183,15 @@ export async function pinnedMessages(scope: Scope) {
   return docs.map((d: any) => serializeMessage(d));
 }
 
+export async function assertCanReadScope(me: IUser, scope: Scope) {
+  await assertScopeAccess(me, scope);
+}
+
 export async function reactToMessage(me: IUser, scope: Scope, messageId: string, emoji: string) {
+  await assertCanChat(me);
   const doc = await ChatMessage.findOne({ _id: messageId, ...scopeQuery(scope), deleted: false });
   if (!doc) throw Object.assign(new Error("Message not found"), { status: 404 });
+  await assertScopeAccess(me, scope);
   if (await findBlockedPair(me._id, doc.author)) throw Object.assign(new Error("You cannot react to this message"), { status: 403 });
   const existingIdx = doc.reactions.findIndex((r) => r.emoji === emoji && String(r.user) === String(me._id));
   if (existingIdx >= 0) doc.reactions.splice(existingIdx, 1);
@@ -190,6 +204,8 @@ export async function reactToMessage(me: IUser, scope: Scope, messageId: string,
 }
 
 export async function votePoll(me: IUser, scope: Scope, messageId: string, optionIndex: number) {
+  await assertCanChat(me);
+  await assertScopeAccess(me, scope);
   const doc = await ChatMessage.findOne({ _id: messageId, ...scopeQuery(scope), kind: "poll" });
   if (!doc?.poll) throw Object.assign(new Error("Poll not found"), { status: 404 });
   const opt = doc.poll.options[optionIndex];
@@ -201,6 +217,7 @@ export async function votePoll(me: IUser, scope: Scope, messageId: string, optio
 }
 
 export async function togglePin(me: IUser, scope: Scope, messageId: string) {
+  await assertScopeAccess(me, scope);
   const doc = await ChatMessage.findOne({ _id: messageId, ...scopeQuery(scope) });
   if (!doc) throw Object.assign(new Error("Message not found"), { status: 404 });
   let allowed = canModerate(me);
@@ -219,6 +236,7 @@ export async function togglePin(me: IUser, scope: Scope, messageId: string) {
 }
 
 export async function deleteMessage(me: IUser, scope: Scope, messageId: string) {
+  await assertScopeAccess(me, scope);
   const doc = await ChatMessage.findOne({ _id: messageId, ...scopeQuery(scope) });
   if (!doc) throw Object.assign(new Error("Message not found"), { status: 404 });
   const isAuthor = String(doc.author) === String(me._id);
@@ -227,6 +245,16 @@ export async function deleteMessage(me: IUser, scope: Scope, messageId: string) 
   doc.content = "[message removed]";
   await doc.save();
   return { ok: true };
+}
+
+async function assertScopeAccess(me: IUser, scope: Scope) {
+  if (scope.type === "group") {
+    const membership = await GroupMember.findOne({ group: scope.id, user: me._id, status: "joined" }).lean();
+    if (!membership) throw Object.assign(new Error("You must be an active member of this group"), { status: 403 });
+    return;
+  }
+  const channel = await Channel.findById(scope.id).lean();
+  if (!channel || channel.status === "archived") throw Object.assign(new Error("Channel not found or archived"), { status: 404 });
 }
 
 export async function muteUser(me: IUser, username: string, hours: number, channelId?: string, reason?: string) {

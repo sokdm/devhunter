@@ -9,10 +9,18 @@ import { checkAchievements } from "./achievementService.js";
 import { notify } from "./notificationService.js";
 
 export async function createTournament(me: { _id: Types.ObjectId }, data: any) {
+  const registrationStartsAt = new Date(data.registrationStartsAt);
+  const registrationEndsAt = new Date(data.registrationEndsAt);
+  const startsAt = new Date(data.startsAt);
+  const endsAt = new Date(data.endsAt);
+  if ([registrationStartsAt, registrationEndsAt, startsAt, endsAt].some((date) => Number.isNaN(date.getTime())) || registrationStartsAt >= registrationEndsAt || registrationEndsAt > startsAt || startsAt >= endsAt) {
+    throw Object.assign(new Error("Tournament registration and event dates must be valid and ordered"), { status: 400 });
+  }
+  const questionsCount = await Question.countDocuments({ _id: { $in: data.questionIds.map((id: string) => new Types.ObjectId(id)) }, status: "published" });
+  if (questionsCount !== data.questionIds.length) throw Object.assign(new Error("Every tournament question must exist and be published"), { status: 400 });
   const tournament = await Tournament.create({
     ...data,
-    registrationStartsAt: new Date(data.registrationStartsAt), registrationEndsAt: new Date(data.registrationEndsAt),
-    startsAt: new Date(data.startsAt), endsAt: new Date(data.endsAt),
+    registrationStartsAt, registrationEndsAt, startsAt, endsAt,
     questionIds: data.questionIds.map((q: string) => new Types.ObjectId(q)),
     status: "draft", createdBy: me._id,
   });
@@ -50,6 +58,11 @@ export async function registerForTournament(userId: string, id: string) {
   if (!isTournamentEligible(t.eligibility, { level: levelForXp(user.totalXp).level, country: user.country, emailVerified: user.emailVerified })) {
     throw Object.assign(new Error("You do not meet this tournament's eligibility requirements"), { status: 403 });
   }
+  if (t.registrationStartsAt && Date.now() < t.registrationStartsAt.getTime()) throw Object.assign(new Error("Registration has not started"), { status: 403 });
+  if (t.registrationEndsAt && Date.now() > t.registrationEndsAt.getTime()) throw Object.assign(new Error("Registration has closed"), { status: 403 });
+  if (t.startsAt && Date.now() >= t.startsAt.getTime()) throw Object.assign(new Error("This tournament has already started"), { status: 403 });
+  const existing = await TournamentEntry.findOne({ tournament: id, user: userId });
+  if (existing) throw Object.assign(new Error("You are already registered"), { status: 409 });
   const count = await TournamentEntry.countDocuments({ tournament: id });
   if (count >= t.maxParticipants) throw Object.assign(new Error("This tournament is full"), { status: 409 });
   try {
@@ -64,9 +77,13 @@ export async function registerForTournament(userId: string, id: string) {
 export async function tournamentPaper(id: string, userId: string) {
   const t = await Tournament.findById(id);
   if (!t) throw Object.assign(new Error("Tournament not found"), { status: 404 });
-  if (!["active", "registration"].includes(t.status)) throw Object.assign(new Error("This tournament is not active yet"), { status: 403 });
+  if (t.status !== "active") throw Object.assign(new Error("This tournament is not active yet"), { status: 403 });
+  if (t.startsAt && Date.now() < t.startsAt.getTime()) throw Object.assign(new Error("This tournament has not started yet"), { status: 403 });
+  if (t.endsAt && Date.now() > t.endsAt.getTime()) throw Object.assign(new Error("This tournament has ended"), { status: 403 });
   const entry = await TournamentEntry.findOne({ tournament: id, user: userId });
   if (!entry) throw Object.assign(new Error("Register first"), { status: 403 });
+  if (entry.status !== "registered") throw Object.assign(new Error("This tournament entry is no longer active"), { status: 409 });
+  if (!entry.startedAt) { entry.startedAt = new Date(); await entry.save(); }
   const questions = await Question.find({ _id: { $in: t.questionIds }, status: "published" }).lean();
   // Never leak correct answers to the client.
   return {
@@ -81,12 +98,23 @@ export async function submitTournamentAnswers(userId: string, id: string, answer
   const entry = await TournamentEntry.findOne({ tournament: id, user: userId });
   if (!entry) throw Object.assign(new Error("Register first"), { status: 403 });
   if (entry.status === "completed") return entry; // idempotent
-  const questions = await Question.find({ _id: { $in: t.questionIds }, status: "published" }).lean();
-  const results = markAnswers(questions as any, answers);
+  if (t.status !== "active" || (t.startsAt && Date.now() < t.startsAt.getTime()) || (t.endsAt && Date.now() > t.endsAt.getTime())) {
+    throw Object.assign(new Error("This tournament is not accepting submissions"), { status: 403 });
+  }
+  const startedAt = entry.startedAt?.getTime();
+  if (!startedAt) throw Object.assign(new Error("Open the tournament paper before submitting"), { status: 409 });
+  const elapsed = Math.max(0, Math.round((Date.now() - startedAt) / 1000));
+  if (t.timeLimitSeconds > 0 && elapsed > t.timeLimitSeconds) throw Object.assign(new Error("Submission exceeded the tournament time limit"), { status: 400 });
+  const ids = t.questionIds.map(String);
+  const questions = await Question.find({ _id: { $in: ids }, status: "published" }).lean();
+  const byId = new Map(questions.map((question) => [String(question._id), question]));
+  const orderedQuestions = ids.map((questionId) => byId.get(questionId)).filter(Boolean) as typeof questions;
+  if (orderedQuestions.length !== ids.length) throw Object.assign(new Error("Tournament questions are unavailable"), { status: 409 });
+  const results = markAnswers(orderedQuestions as any, answers);
   const { earned, total, percentage } = scoreFromResults(results);
   entry.status = "completed";
   entry.score = earned; entry.correct = results.filter((r: any) => r.correct).length; entry.total = total;
-  entry.percentage = percentage; entry.timeSpentSeconds = timeSpentSeconds ?? 0; entry.submittedAt = new Date();
+  entry.percentage = percentage; entry.timeSpentSeconds = elapsed; entry.submittedAt = new Date();
   await entry.save();
   const awarded = await awardXp(userId, { source: "tournament", sourceRef: `tournament:${id}:${userId}`, amount: percentage >= (t.passMark ?? 50) ? 100 : 25, subject: t.subject });
   if (awarded) {

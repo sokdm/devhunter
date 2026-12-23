@@ -3,13 +3,15 @@ import { z } from "zod";
 import { courseCreateSchema, lessonCreateSchema, moduleCreateSchema } from "@nexora/shared";
 import { validateBody } from "../middleware/validate.js";
 import { requireAuth, requirePermission } from "../middleware/auth.js";
-import { send, sendPaginated } from "../utils/response.js";
+import { send, notFound } from "../utils/response.js";
 import { Course } from "../models/Course.js";
 import { Lesson } from "../models/Lesson.js";
 import { Module } from "../models/Module.js";
 import { Progress } from "../models/Progress.js";
 import { slugify } from "@nexora/shared";
 import * as learning from "../services/learningService.js";
+
+export const completeLessonSchema = z.object({ timeSpentSeconds: z.number().int().min(0).max(7200).optional() });
 
 export const learningRouter = Router();
 
@@ -43,7 +45,7 @@ learningRouter.post("/courses/:id/lessons", requireAuth, requirePermission("less
     const { module, ...rest } = req.body;
     const lesson = await Lesson.create({ ...rest, course: req.params.id, module: module || undefined });
     await Course.updateOne({ _id: req.params.id }, { $inc: { lessonCount: 1 } });
-    return send(res, { ...lesson.toObject(), id: String(lesson._id) }, 201);
+    return send(res, { ...learning.toStudentLesson(lesson.toObject()), id: String(lesson._id) }, 201);
   } catch (e) { next(e); }
 });
 
@@ -54,16 +56,16 @@ learningRouter.get("/courses/:id/path", requireAuth, async (req, res, next) => {
 learningRouter.get("/lessons/:id", async (req, res, next) => {
   try {
     const lesson = await Lesson.findById(req.params.id).lean();
-    if (!lesson || !lesson.isPublished) return next(Object.assign(new Error("Lesson not found"), { status: 404 }));
+    if (!lesson || !lesson.isPublished) return next(notFound("Lesson not found"));
     return send(res, { ...learning.toStudentLesson(lesson), id: String(lesson._id), prerequisites: lesson.prerequisites.map(String) });
   } catch (e) { next(e); }
 });
 learningRouter.post("/lessons/:id/start", requireAuth, async (req, res, next) => {
   try { const p = await learning.openLesson(req.params.id, req.user!.id); return send(res, { ...p.toObject(), id: String(p._id) }); } catch (e) { next(e); }
 });
-learningRouter.post("/lessons/:id/complete", requireAuth, async (req, res, next) => {
+learningRouter.post("/lessons/:id/complete", requireAuth, validateBody(completeLessonSchema), async (req, res, next) => {
   try {
-    const timeSpentSeconds = typeof req.body?.timeSpentSeconds === "number" ? req.body.timeSpentSeconds : 0;
+    const timeSpentSeconds = req.body.timeSpentSeconds ?? 0;
     const result = await learning.completeLesson(req.params.id, req.user!.id, timeSpentSeconds);
     return send(res, { ...result, progress: { ...result.progress.toObject(), id: String(result.progress._id) } });
   } catch (e) { next(e); }
@@ -102,4 +104,3 @@ learningRouter.post("/courses/:id/enroll", requireAuth, async (req, res, next) =
     return send(res, { enrolled: true, courseId: String(course._id), firstLessonId: first ? String(first._id) : null });
   } catch (e) { next(e); }
 });
-export const completeLessonSchema = z.object({ timeSpentSeconds: z.number().int().min(0).max(7200).optional() });

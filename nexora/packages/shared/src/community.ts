@@ -72,9 +72,9 @@ export const channelCreateSchema = z.object({
 export const channelUpdateSchema = channelCreateSchema.partial().extend({ status: z.enum(["active", "archived"]).optional() });
 export const messageCreateSchema = z.object({
   content: z.string().trim().min(1).max(2000),
-  replyTo: z.string().optional(),
+  replyTo: z.string().regex(/^[a-f\\d]{24}$/i).optional(),
   kind: z.enum(["text", "resource"]).default("text"),
-  resource: z.object({ name: z.string().max(200), url: z.string().url().max(500), kind: z.string().max(40) }).optional(),
+  resource: z.object({ name: z.string().trim().min(1).max(200), url: z.string().url().max(500), kind: z.string().trim().min(1).max(40) }).optional(),
 });
 export const pollCreateSchema = z.object({
   question: z.string().trim().min(3).max(200),

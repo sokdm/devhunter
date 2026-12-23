@@ -7,17 +7,25 @@ import { recordActivity } from "./streakService.js";
 
 interface Mission { id: string; title: string; description: string; xp: number; progress: number; target: number; completed: boolean; claimed: boolean }
 
-async function dayBounds(dayKey: string, timeZone: string): Promise<{ start: Date; end: Date }> {
-  // Approximate the user's local day with a UTC window around the local date.
-  const start = new Date(`${dayKey}T00:00:00Z`);
-  return { start, end: new Date(start.getTime() + 86400000) };
+export function localDayBounds(dayKey: string, timeZone: string): { start: Date; end: Date } {
+  const [year, month, day] = dayKey.split("-").map(Number);
+  const target = Date.UTC(year, month - 1, day);
+  const offsetAt = (instant: number) => {
+    const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(new Date(instant));
+    const value = (type: string) => Number(parts.find((part) => part.type === type)?.value ?? 0);
+    return Date.UTC(value("year"), value("month") - 1, value("day"), value("hour"), value("minute"), value("second")) - instant;
+  };
+  const start = new Date(target - offsetAt(target));
+  const nextTarget = target + 86400000;
+  const end = new Date(nextTarget - offsetAt(nextTarget));
+  return { start, end };
 }
 
 export async function dailyMissions(userId: string): Promise<{ dayKey: string; missions: Mission[] }> {
   const user = await User.findById(userId).select("timeZone").lean();
   const timeZone = user?.timeZone ?? "UTC";
   const dayKey = localDayKey(new Date(), timeZone);
-  const { start, end } = await dayBounds(dayKey, timeZone);
+  const { start, end } = localDayBounds(dayKey, timeZone);
   const [lessons, quizzes, exams] = await Promise.all([
     LearningEvent.countDocuments({ user: userId, type: "lesson_completed", createdAt: { $gte: start, $lt: end } }),
     LearningEvent.countDocuments({ user: userId, type: "quiz_attempted", createdAt: { $gte: start, $lt: end } }),

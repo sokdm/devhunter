@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildAdaptiveRecommendations, computeSubjectStats, isLessonLocked, markAnswers, scoreFromResults, shuffle } from "@nexora/shared";
 import { toStudentLesson } from "../src/services/learningService.js";
+import { localDayBounds } from "../src/services/missionService.js";
 
 describe("server-side marking", () => {
   const questions = [
@@ -43,6 +44,15 @@ describe("student lesson payload privacy", () => {
     ] });
     expect(lesson.blocks[0]).toEqual({ type: "exercise", exercise: { kind: "multiple_choice", prompt: "2 + 2?", options: ["3", "4"] } });
     expect(lesson.blocks[1]).toEqual({ type: "text", text: "Welcome" });
+  });
+});
+
+describe("student-local calendar day windows", () => {
+  it("uses 23 and 25 hour windows across daylight saving changes", () => {
+    const spring = localDayBounds("2026-03-08", "America/New_York");
+    const autumn = localDayBounds("2026-11-01", "America/New_York");
+    expect((spring.end.getTime() - spring.start.getTime()) / 3_600_000).toBe(23);
+    expect((autumn.end.getTime() - autumn.start.getTime()) / 3_600_000).toBe(25);
   });
 });
 

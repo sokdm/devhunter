@@ -8,6 +8,7 @@ import { awardXp } from "./xpService.js";
 import { recordActivity } from "./streakService.js";
 import { checkAchievements } from "./achievementService.js";
 import { badRequest, forbidden, notFound } from "../utils/response.js";
+import { localDayBounds } from "./missionService.js";
 
 export async function getLearningPath(courseId: string, userId: string) {
   const course = await Course.findById(courseId).lean();
@@ -21,7 +22,7 @@ export async function getLearningPath(courseId: string, userId: string) {
     const locked = !p || p.status !== "completed" ? isLessonLocked(l.prerequisites.map(String), completedIds) : false;
     // First lesson is never locked; a lesson with no prerequisites is never locked.
     const state = p?.status === "completed" ? "completed" : locked ? "locked" : p?.status === "in_progress" ? "available" : "available";
-    return { ...l, id: String(l._id), courseId: String(l.course), moduleId: l.module ? String(l.module) : undefined, prerequisites: l.prerequisites.map(String), state, bookmarked: Boolean(p?.bookmarked), timeSpentSeconds: p?.timeSpentSeconds ?? 0, completedAt: p?.completedAt };
+    return { ...toStudentLesson(l), id: String(l._id), courseId: String(l.course), moduleId: l.module ? String(l.module) : undefined, prerequisites: l.prerequisites.map(String), state, bookmarked: Boolean(p?.bookmarked), timeSpentSeconds: p?.timeSpentSeconds ?? 0, completedAt: p?.completedAt };
   });
   const completedCount = enriched.filter((l) => l.state === "completed").length;
   const next = enriched.find((l) => l.state === "available") ?? null;
@@ -57,7 +58,11 @@ export async function completeLesson(lessonId: string, userId: string, timeSpent
     { $set: { status: "completed", completedAt: new Date() }, $inc: { timeSpentSeconds: Math.max(0, timeSpentSeconds) } },
     { new: true },
   );
-  if (!progress) return { progress: await Progress.findOne({ user: userId, lesson: lessonId }), xpAwarded: false };
+  if (!progress) {
+    const completedProgress = await Progress.findOne({ user: userId, lesson: lessonId });
+    if (!completedProgress) throw notFound("Lesson progress not found");
+    return { progress: completedProgress, xpAwarded: 0 };
+  }
   // XP is awarded only on the first completion (check previous completedAt via a fresh read is racy,
   // so award based on whether a prior completed record existed before this call is approximated
   // by awarding only if awardedXp was not already recorded on the progress doc).
@@ -98,19 +103,22 @@ export async function setBookmark(lessonId: string, userId: string, bookmarked: 
 }
 
 export async function getDailyExperience(userId: string) {
-  const startOfDay = new Date(); startOfDay.setHours(0, 0, 0, 0);
+  const user = await User.findById(userId).select("timeZone").lean();
+  const currentDate = new Date();
+  const dayKeyParts = new Intl.DateTimeFormat("en-CA", { timeZone: user?.timeZone ?? "UTC", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(currentDate);
+  const dayValue = (type: string) => dayKeyParts.find((part) => part.type === type)?.value ?? "00";
+  const { start, end } = localDayBounds(`${dayValue("year")}-${dayValue("month")}-${dayValue("day")}`, user?.timeZone ?? "UTC");
   const [completedToday, eventsToday, bookmarked, inProgress] = await Promise.all([
-    Progress.countDocuments({ user: userId, status: "completed", completedAt: { $gte: startOfDay } }),
-    LearningEventCount(userId, startOfDay),
+    Progress.countDocuments({ user: userId, status: "completed", completedAt: { $gte: start, $lt: end } }),
+    LearningEventCount(userId, start, end),
     Progress.find({ user: userId, bookmarked: true }).populate("lesson", "title").lean(),
     Progress.find({ user: userId, status: "in_progress" }).sort({ updatedAt: -1 }).limit(1).lean(),
   ]);
-  const user = await User.findById(userId).lean();
   const minutesToday = Math.round(eventsToday.reduce((s, e) => s + (e.timeSpentSeconds ?? 0), 0) / 60);
   const missions = [
-    { id: "daily-1", title: "Complete 1 lesson", xpReward: 20, done: completedToday >= 1 },
-    { id: "daily-2", title: "Take a quiz or revision set", xpReward: 30, done: eventsToday.some((e) => e.type === "quiz_attempted") },
-    { id: "daily-3", title: "Study for at least 20 minutes", xpReward: 15, done: minutesToday >= 20 },
+    { id: "lesson_1", title: "Learn something new", xpReward: 15, done: eventsToday.some((event) => event.type === "lesson_completed"), claimed: false },
+    { id: "quiz_1", title: "Test yourself", xpReward: 15, done: eventsToday.some((event) => event.type === "quiz_attempted"), claimed: false },
+    { id: "exam_1", title: "Exam practice", xpReward: 20, done: eventsToday.some((event) => event.type === "exam_attempted"), claimed: false },
   ];
   return {
     dailyGoal: { targetLessons: 2, completedToday, minutesToday, targetMinutes: 30 },
@@ -119,9 +127,9 @@ export async function getDailyExperience(userId: string) {
     continueLearning: inProgress[0] ? { id: String(inProgress[0].lesson), title: "Continue your lesson", subject: "Your course", courseId: String(inProgress[0].course), progressPercent: 50 } : null,
   };
 }
-async function LearningEventCount(_userId: string, _from: Date) {
+async function LearningEventCount(_userId: string, _from: Date, _to: Date) {
   const { LearningEvent } = await import("../models/Progress.js");
-  return LearningEvent.find({ user: _userId, createdAt: { $gte: _from } }).lean();
+  return LearningEvent.find({ user: _userId, createdAt: { $gte: _from, $lt: _to } }).lean();
 }
 
 export async function getAdaptiveRecommendations(userId: string): Promise<AdaptiveRecommendation[]> {

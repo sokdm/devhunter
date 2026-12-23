@@ -27,10 +27,13 @@ export async function sendAnnouncement(id: string) {
   const announcement = await Announcement.findById(id);
   if (!announcement) throw Object.assign(new Error("Announcement not found"), { status: 404 });
   if (announcement.status === "sent") return announcement;
+  if (announcement.scheduledAt && announcement.scheduledAt.getTime() > Date.now()) {
+    throw Object.assign(new Error("This announcement is scheduled for a later time"), { status: 409 });
+  }
   const recipients = await resolveAudience(announcement.audience as any);
   for (const r of recipients) {
     // notify() respects the recipient's notification preferences.
-    void notify(String(r._id), "community_update", announcement.title, announcement.body, { link: "/notifications", entityType: "announcement", entityId: String(announcement._id) });
+    await notify(String(r._id), "community_update", announcement.title, announcement.body, { link: "/notifications", entityType: "announcement", entityId: String(announcement._id) }, `announcement:${announcement._id}`);
   }
   await pushToAudience(announcement, recipients);
   announcement.status = "sent";
@@ -59,6 +62,17 @@ async function pushToAudience(announcement: any, recipients: { _id: Types.Object
 
 export async function listAnnouncements() {
   return Announcement.find().sort({ createdAt: -1 }).limit(50).lean();
+}
+
+/** Called by a scheduler/cron runner to publish announcements whose time has arrived. */
+export async function sendDueAnnouncements(now = new Date()) {
+  const due = await Announcement.find({ status: "scheduled", scheduledAt: { $lte: now } }).select("_id").limit(100).lean();
+  const results = [];
+  for (const item of due) {
+    try { results.push(await sendAnnouncement(String(item._id))); }
+    catch (error) { results.push({ id: String(item._id), error: error instanceof Error ? error.message : "Failed to send" }); }
+  }
+  return results;
 }
 
 export async function savePushSubscription(userId: string, subscription: { endpoint: string; keys: { p256dh: string; auth: string } }) {

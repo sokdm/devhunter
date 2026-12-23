@@ -96,7 +96,7 @@ router.get("/tournaments/:id/paper", async (req: Request, res, next) => {
   try { send(res, await tournaments.tournamentPaper(req.params.id, req.user!.id)); } catch (e) { next(e); }
 });
 router.post("/tournaments/:id/submit", async (req: Request, res, next) => {
-  try { send(res, await tournaments.submitTournamentAnswers(req.user!.id, req.params.id, req.body?.answers ?? {}, req.body?.timeSpentSeconds)); } catch (e) { next(e); }
+  try { send(res, await tournaments.submitTournamentAnswers(req.user!.id, req.params.id, req.body?.answers ?? {})); } catch (e) { next(e); }
 });
 router.get("/tournaments/me/entries", async (req: Request, res, next) => {
   try { send(res, await tournaments.myTournamentEntries(req.user!.id)); } catch (e) { next(e); }

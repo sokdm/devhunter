@@ -17,6 +17,7 @@ router.get("/students", async (req: Request, res, next) => {
       interest: typeof req.query.interest === "string" ? req.query.interest : undefined,
       country: typeof req.query.country === "string" ? req.query.country : undefined,
       level: typeof req.query.level === "string" ? req.query.level : undefined,
+      limit: typeof req.query.limit === "string" ? Number(req.query.limit) : undefined,
     }));
   } catch (e) { next(e); }
 });
@@ -27,6 +28,7 @@ router.get("/groups", async (req: Request, res, next) => {
       category: typeof req.query.category === "string" ? req.query.category : undefined,
       subject: typeof req.query.subject === "string" ? req.query.subject : undefined,
       search: typeof req.query.q === "string" ? req.query.q : undefined,
+      limit: typeof req.query.limit === "string" ? Number(req.query.limit) : undefined,
     }));
   } catch (e) { next(e); }
 });

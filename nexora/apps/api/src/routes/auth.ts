@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { z } from "zod";
 import { forgotPasswordOtpSchema, loginSchema, onboardingSchema, refreshSchema, registerSchema, resetPasswordOtpSchema, verifyEmailSchema } from "@nexora/shared";
 import { validateBody } from "../middleware/validate.js";
 import { requireAuth } from "../middleware/auth.js";
@@ -28,7 +29,7 @@ authRouter.post("/login", validateBody(loginSchema), async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-authRouter.post("/mfa/verify", async (req, res, next) => {
+authRouter.post("/mfa/verify", validateBody(z.object({ challengeToken: z.string().min(1).max(4096), code: z.string().regex(/^\d{6}$/) })), async (req, res, next) => {
   try {
     const user = await auth.verifyMfaChallenge(String(req.body?.challengeToken ?? ""), String(req.body?.code ?? ""));
     await auth.issueSession(res, user);
@@ -40,11 +41,11 @@ authRouter.post("/mfa/enroll", requireAuth, async (req, res, next) => {
   try { return send(res, await auth.enrollMfa(req.user!.id)); } catch (e) { next(e); }
 });
 
-authRouter.post("/mfa/confirm", requireAuth, async (req, res, next) => {
+authRouter.post("/mfa/confirm", requireAuth, validateBody(z.object({ code: z.string().regex(/^\d{6}$/) })), async (req, res, next) => {
   try { return send(res, await auth.confirmMfa(req.user!.id, String(req.body?.code ?? ""))); } catch (e) { next(e); }
 });
 
-authRouter.post("/mfa/disable", requireAuth, async (req, res, next) => {
+authRouter.post("/mfa/disable", requireAuth, validateBody(z.object({ password: z.string().min(1).max(128) })), async (req, res, next) => {
   try { return send(res, await auth.disableMfa(req.user!.id, String(req.body?.password ?? ""))); } catch (e) { next(e); }
 });
 

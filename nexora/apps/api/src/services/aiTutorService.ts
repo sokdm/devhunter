@@ -82,8 +82,8 @@ export async function ensureConversation(userId: string, conversationId?: string
 }
 
 export async function buildContext(conversationId: string, limit = 10) {
-  const history = await TutorMessage.find({ conversation: conversationId }).sort({ createdAt: 1 }).limit(limit).lean();
-  return history.map((m) => ({ role: m.role, content: m.content }));
+  const history = await TutorMessage.find({ conversation: conversationId }).sort({ createdAt: -1, _id: -1 }).limit(limit).lean();
+  return history.reverse().map((m) => ({ role: m.role, content: m.content }));
 }
 
 async function callOpenRouter(messages: { role: string; content: string }[], model: string, stream: boolean): Promise<Response> {

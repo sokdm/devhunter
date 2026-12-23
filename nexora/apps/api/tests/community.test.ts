@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { discoverStudents } from "../src/services/discoveryService.js";
 import {
   INITIAL_CHANNELS, screenContent, isSpammyRecent, friendshipPairKey,
   canManageGroup, canJoinGroup, messageCreateSchema, pollCreateSchema,
@@ -84,6 +85,16 @@ describe("validation schemas", () => {
     const parsed = notificationPrefsSchema.parse({ friendRequests: true, groupActivity: false, repliesAndReactions: true, announcements: true });
     expect(parsed.friendRequests).toBe(true);
     expect(parsed.groupActivity).toBe(false);
+  });
+});
+
+describe("student profile discovery limits", () => {
+  it("caps user-controlled result limits so discovery cannot load thousands of users", () => {
+    // Source-level contract: route input is bounded in the service, and the
+    // privacy filters include private/friends visibility constraints.
+    const source = readFileSync(path.join(apiRoot, "src/services/discoveryService.ts"), "utf8");
+    expect(source).toContain('"privacy.profileVisibility": { $ne: "private" }');
+    expect(source).toContain("Math.min(Math.max(opts.limit ?? 24, 1), 100)");
   });
 });
 

@@ -26,8 +26,14 @@ tutorRouter.get("/conversations/:id/messages", async (req, res, next) => {
   try {
     const conv = await TutorConversation.findOne({ _id: req.params.id, user: req.user!.id }).lean();
     if (!conv) return next(badRequest("Conversation not found"));
-    const messages = await TutorMessage.find({ conversation: conv._id }).sort({ createdAt: 1 }).lean();
-    return send(res, { conversation: { ...conv, id: String(conv._id) }, messages: messages.map((m) => ({ ...m, id: String(m._id) })) });
+    const before = typeof req.query.before === "string" ? new Date(req.query.before) : undefined;
+    if (before && Number.isNaN(before.getTime())) return next(badRequest("Invalid message cursor"));
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50));
+    const query = { conversation: conv._id, ...(before ? { createdAt: { $lt: before } } : {}) };
+    const messages = await TutorMessage.find(query).sort({ createdAt: -1, _id: -1 }).limit(limit + 1).lean();
+    const hasMore = messages.length > limit;
+    const page = messages.slice(0, limit).reverse();
+    return send(res, { conversation: { ...conv, id: String(conv._id) }, messages: page.map((m) => ({ ...m, id: String(m._id) })), hasMore, nextBefore: hasMore ? page[0]?.createdAt : undefined });
   } catch (e) { next(e); }
 });
 
