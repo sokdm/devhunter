@@ -7,6 +7,7 @@ import { TUTOR_MODES, TUTOR_LEVELS } from "@nexora/shared";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api/v1";
 interface ChatMessage { id?: string; role: "user" | "assistant"; content: string }
+interface TutorModel { id: string; name?: string; contextLength?: number; premium: boolean; isDefault: boolean }
 
 async function apiJson<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_URL}${path}`, { credentials: "include", headers: { "Content-Type": "application/json" }, ...init });
@@ -39,6 +40,8 @@ export default function TutorPage() {
   const [conversations, setConversations] = useState<{ id: string; title: string; mode: string }[]>([]);
   const [usage, setUsage] = useState<{ used: number; limit: number; remaining: number } | null>(null);
   const [configured, setConfigured] = useState(true);
+  const [models, setModels] = useState<TutorModel[]>([]);
+  const [model, setModel] = useState<string>(() => (typeof window === "undefined" ? "" : window.localStorage.getItem("nexora-tutor-model") ?? ""));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [listening, setListening] = useState(false);
@@ -51,7 +54,11 @@ export default function TutorPage() {
   useEffect(() => {
     apiJson<{ conversations: { id: string; title: string; mode: string }[] }>("/tutor/conversations").then((d) => setConversations(Array.isArray(d) ? d as never : d.conversations ?? [])).catch(() => {});
     apiJson<{ used: number; limit: number; remaining: number }>("/tutor/usage").then(setUsage).catch(() => {});
-    apiJson<{ models: { id: string }[] }>("/tutor/models").then((d) => setConfigured(d.models.length > 0)).catch(() => setConfigured(false));
+    apiJson<{ models: TutorModel[] }>("/tutor/models").then((d) => {
+      setModels(d.models);
+      setConfigured(d.models.length > 0);
+      setModel((current) => current && d.models.some((m) => m.id === current) ? current : (d.models.find((m) => m.isDefault)?.id ?? d.models[0]?.id ?? ""));
+    }).catch(() => setConfigured(false));
     const loadVoices = () => setVoices(window.speechSynthesis ? window.speechSynthesis.getVoices() : []);
     loadVoices(); window.speechSynthesis?.addEventListener?.("voiceschanged", loadVoices);
   }, []);
@@ -78,7 +85,7 @@ export default function TutorPage() {
     try {
       const res = await fetch(`${API_URL}/tutor/messages/stream`, {
         method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ conversationId, message: text, mode, level, subject: subject || undefined, channel }),
+        body: JSON.stringify({ conversationId, message: text, mode, level, subject: subject || undefined, channel, model: model || undefined }),
       });
       if (!res.ok || !res.body) throw new Error("AI tutor is unavailable. Check that OpenRouter is configured on the API.");
       const reader = res.body.getReader(); const decoder = new TextDecoder();
@@ -133,7 +140,14 @@ export default function TutorPage() {
         {!configured && <p role="alert" className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200">The AI tutor needs an OpenRouter API key on the server. Set <code>OPENROUTER_API_KEY</code> in the API environment to enable it.</p>}
         {usage && <p className="text-xs text-ink-700/70 dark:text-mist-200">AI usage today: {usage.used}/{usage.limit} messages ({usage.remaining} remaining)</p>}
         <Card>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <Label htmlFor="model">AI model</Label>
+              <Select id="model" value={model} disabled={!configured || models.length === 0} onChange={(e) => { setModel(e.target.value); window.localStorage.setItem("nexora-tutor-model", e.target.value); }}>
+                {models.map((m) => <option key={m.id} value={m.id}>{m.name ?? m.id}{m.premium ? " ★ Premium" : ""}{m.isDefault ? " (default)" : ""}</option>)}
+              </Select>
+              <p className="mt-1 text-xs text-ink-700/60 dark:text-mist-200">Premium models are available to everyone for now; they will be locked to free users once plans launch.</p>
+            </div>
             <div><Label htmlFor="mode">Tutor mode</Label><Select id="mode" value={mode} onChange={(e) => setMode(e.target.value)}>{TUTOR_MODES.map((m) => <option key={m} value={m}>{m.replace("_", " ")}</option>)}</Select></div>
             <div><Label htmlFor="level">Explanation level</Label><Select id="level" value={level} onChange={(e) => setLevel(e.target.value)}>{TUTOR_LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}</Select></div>
             <div><Label htmlFor="subject">Subject (optional)</Label><Input id="subject" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Mathematics" /></div>

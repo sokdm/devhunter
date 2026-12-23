@@ -1,113 +1,188 @@
-# Deploying Nexora on Render (manual web services — no Blueprint)
+# Hosting Nexora on Render — full guide
 
-Nexora is a Node/npm-workspaces monorepo living in the **`nexora/`**
-subfolder of `sokdm/devhunter`. The database is **MongoDB Atlas**.
-There is **no `render.yaml` Blueprint** — create each service manually
-from the Render dashboard. You need **three web services**:
+This guide takes Nexora from GitHub to live on Render with **three
+separate web services** (API, student site, admin console) backed by
+**MongoDB Atlas**. No Blueprint is used — every service is created
+manually from the Render dashboard.
 
-| Service | What it runs | Build command | Start command |
-|---|---|---|---|
-| `nexora-api` | Express + Socket.IO API (`@nexora/api`) | `npm ci && npm run build -w @nexora/shared && npm run build -w @nexora/api` | `npm run start -w @nexora/api` |
-| `nexora-web` | Next.js student site (`@nexora/web`) | `npm ci && npm run build -w @nexora/shared && npm run build -w @nexora/web` | `npm run start -w @nexora/web` |
-| `nexora-admin` | Next.js admin console (`@nexora/admin`) | `npm ci && npm run build -w @nexora/shared && npm run build -w @nexora/admin` | `npm run start -w @nexora/admin` |
+The project is a Node/npm-workspaces monorepo in the **`nexora/`**
+subfolder of `sokdm/devhunter`. Every service below uses **Root
+Directory: `nexora`**.
 
-Common settings for every service: **Root Directory: `nexora`**
-(the code lives in the `nexora/` subfolder), Runtime: **Node**,
-Branch: `main`, Plan: Starter (free tier works for testing; Starter
-avoids sleeping on the paid plan).
+---
 
-Create the **API first** — you need its URL before creating the
-frontends.
+## 0. What you need first
 
-## 1. MongoDB Atlas
+- A GitHub account with `sokdm/devhunter` pushed (this branch).
+- A Render account at [dashboard.render.com](https://dashboard.render.com)
+  (sign in with GitHub).
+- A MongoDB Atlas account at [cloud.mongodb.com](https://cloud.mongodb.com)
+  (free M0 cluster is enough for testing).
+- An SMTP provider for email (Gmail App Password, SendGrid, Brevo, or
+  Mailtrap for testing). Email powers account verification and the
+  6-digit password-reset codes.
+- An OpenRouter API key **only if** you want the AI Tutor and AI quiz
+  generation — see §7. Everything else works without it.
 
-1. Create an Atlas cluster and a database user with read/write access to a
-   `nexora` database.
-2. **Network Access → Add IP Address → Allow Access from Anywhere
-   (`0.0.0.0/0`)** — Render instances use dynamic outbound IPs. (Tighten later
-   with Render's static outbound IP on a paid plan.)
-3. Copy the **Connect → Drivers** string, e.g.
-   `mongodb+srv://user:pass@cluster0.xxxxx.mongodb.net/nexora?retryWrites=true&w=majority`.
-   This becomes `MONGODB_URI` on the API service. No other database variables
-   are needed; `REDIS_URL` is optional and unused by the current code paths.
+## 1. Set up MongoDB Atlas
 
-## 2. Create the API service (`nexora-api`)
+1. Atlas → **Create a free M0 cluster** (name it e.g. `nexora`).
+2. **Database Access → Add new user** — username + strong password,
+   privilege: **Read and write to database user** on a `nexora` database.
+   Save the password; you need it in step 3.
+3. **Connect → Drivers → Node.js** — copy the connection string, e.g.
+   `mongodb+srv://nexora-user:<password>@cluster0.xxxxx.mongodb.net/`
+   → replace `<password>` and use the database name `nexora`:
+   `mongodb+srv://nexora-user:<password>@cluster0.xxxxx.mongodb.net/nexora?retryWrites=true&w=majority`.
+   This is your `MONGODB_URI`.
+4. **Network Access → Add IP Address → Allow Access from Anywhere
+   (`0.0.0.0/0`)**. Render instances use dynamic outbound IPs.
+   (On a paid plan you can later restrict this with Render's static
+   outbound IP.)
 
-Render dashboard → **New → Web Service** → pick `sokdm/devhunter` →
-set the build/start commands and root directory from the table above →
-**Health Check Path: `/api/v1/health`**.
+## 2. Create the API service (`nexora-api`) — do this first
 
-Environment variables (API only):
+The frontends need the API's URL, so create the API first.
 
-| Variable | Required | Notes |
-|---|---|---|
-| `MONGODB_URI` | ✅ | Atlas `mongodb+srv://…` connection string |
-| `ALLOWED_ORIGINS` | ✅ | Comma-separated web + admin URLs, e.g. `https://nexora-web.onrender.com,https://nexora-admin.onrender.com` (use your actual service URLs) |
-| `APP_URL` | ✅ | `https://nexora-web.onrender.com` (student site URL) |
-| `JWT_ACCESS_SECRET` | ✅ | Long random string (32+ chars) — generate one and keep it |
-| `JWT_REFRESH_SECRET` | ✅ | Another long random string (32+ chars), different from the access secret |
-| `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` | ✅ for email | Nodemailer; powers email verification and the 6-digit password-reset OTP. Use an SMTP provider (e.g. Gmail App Password, SendGrid, Brevo, Mailtrap) |
-| `SMTP_PORT` | ✅ | `587` (STARTTLS) or `465` for implicit TLS |
-| `SMTP_SECURE` | ✅ | `false` for port 587, `true` for 465 |
-| `EMAIL_FROM_NAME` | ✅ | `Nexora` |
-| `EMAIL_FROM_ADDRESS` | ✅ | Sender address matching your SMTP provider's verified domain |
-| `OPENROUTER_API_KEY` | optional | AI Tutor + AI quiz generation only — see below |
-| `OPENROUTER_MODEL` | optional | Default `openai/gpt-4o-mini`; change to any OpenRouter model id |
-| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | optional | Web Push notifications |
-| `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` | ✅ one-time | First admin account, created by `npm run seed` (12+ chars). Remove afterwards |
+1. Render → **New → Web Service** → **Build and deploy from a Git
+   repository** → select `sokdm/devhunter` → **Connect**.
+2. Fill in:
+   - **Name:** `nexora-api`
+   - **Root Directory:** `nexora`
+   - **Runtime:** Node
+   - **Branch:** `main`
+   - **Build Command:**
+     `npm ci && npm run build -w @nexora/shared && npm run build -w @nexora/api`
+   - **Start Command:** `npm run start -w @nexora/api`
+   - **Plan:** Starter (Free works for testing but sleeps after 15 idle
+     minutes; Starter stays always-on).
+   - **Health Check Path:** `/api/v1/health`
+3. Add these **Environment Variables** (Environment tab → Add):
+
+   | Variable | Value |
+   |---|---|
+   | `MONGODB_URI` | Your Atlas string from §1 |
+   | `ALLOWED_ORIGINS` | `https://nexora-web.onrender.com,https://nexora-admin.onrender.com` — use the real URLs of your two frontend services (see §3) |
+   | `APP_URL` | `https://nexora-web.onrender.com` (student site URL) |
+   | `JWT_ACCESS_SECRET` | Long random string, 32+ characters |
+   | `JWT_REFRESH_SECRET` | A different long random string, 32+ characters |
+   | `SMTP_HOST` | e.g. `smtp.gmail.com` / `smtp.sendgrid.net` |
+   | `SMTP_PORT` | `587` |
+   | `SMTP_SECURE` | `false` |
+   | `SMTP_USER` | Your SMTP username |
+   | `SMTP_PASS` | Your SMTP password / app password |
+   | `EMAIL_FROM_NAME` | `Nexora` |
+   | `EMAIL_FROM_ADDRESS` | Sender address matching your provider (e.g. `no-reply@your-domain.com`) |
+   | `OPENROUTER_API_KEY` | Optional — AI features only (§7) |
+   | `OPENROUTER_MODEL` | Optional — default `openai/gpt-4o-mini` |
+   | `SEED_ADMIN_EMAIL` | One-time only: your admin email (§4) |
+   | `SEED_ADMIN_PASSWORD` | One-time only: 12+ characters |
+
+4. **Create Web Service**. The first build takes ~2–4 minutes.
+5. Note the API URL: `https://nexora-api.onrender.com` (Render assigns
+   it; use whatever name you chose).
 
 ## 3. Create the two frontend services
 
-**Student site (`nexora-web`)** and **admin console (`nexora-admin`)**
-are separate services. Each: **New → Web Service** → `sokdm/devhunter`
-→ root directory `nexora` → build/start commands from the table → one
-environment variable:
+Repeat for both — they differ only in name and build command.
 
-| Variable | Required | Notes |
-|---|---|---|
-| `NEXT_PUBLIC_API_URL` | ✅ | `https://nexora-api.onrender.com/api/v1` (your API service URL) |
+### Student site (`nexora-web`)
 
-`NEXT_PUBLIC_API_URL` is baked in at build time — if you change it,
-redeploy the frontend. The API binds `0.0.0.0:$PORT`; the Next.js apps
-use `next start -p ${PORT:-3000}`, so Render's assigned port is honoured.
+- **Name:** `nexora-web` · **Root Directory:** `nexora` · **Branch:** `main`
+- **Build Command:**
+  `npm ci && npm run build -w @nexora/shared && npm run build -w @nexora/web`
+- **Start Command:** `npm run start -w @nexora/web`
+- **Environment Variable:** `NEXT_PUBLIC_API_URL` =
+  `https://nexora-api.onrender.com/api/v1` (your API URL + `/api/v1`)
 
-## 4. Seed and first admin
+### Admin console (`nexora-admin`)
 
-```bash
-npm run seed -w @nexora/api
-```
+- **Name:** `nexora-admin` · **Root Directory:** `nexora` · **Branch:** `main`
+- **Build Command:**
+  `npm ci && npm run build -w @nexora/shared && npm run build -w @nexora/admin`
+- **Start Command:** `npm run start -w @nexora/admin`
+- **Environment Variable:** `NEXT_PUBLIC_API_URL` =
+  `https://nexora-api.onrender.com/api/v1`
 
-Run once from a **Render Shell on the API service** (with
-`SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` set) or locally against the
-Atlas URI. Seeding is idempotent and creates the 12 world-chat channels
-plus the first admin account. After seeding, **remove** the two
-`SEED_ADMIN_*` variables.
+⚠️ `NEXT_PUBLIC_API_URL` is **baked in at build time**. If you change it
+afterwards, redeploy that service. If you created the frontends before
+knowing the API URL, just update the variable and hit **Manual Deploy**.
 
-## 5. OpenRouter (AI Tutor + AI quiz generation)
+## 4. Seed the database and create the first admin
 
-OpenRouter is **only** used for AI features. The rest of the platform
+1. In the API service → **Shell** tab → run:
+   ```bash
+   npm run seed -w @nexora/api
+   ```
+   (This needs `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` set in §2.
+   Seeding is idempotent: it creates the 12 world-chat channels and the
+   first admin account, and is safe to re-run.)
+2. Log in at the admin console (`https://nexora-admin.onrender.com/login`)
+   with the seed email/password. Students register on the student site.
+
+## 5. Verify everything works
+
+- [ ] `https://nexora-api.onrender.com/api/v1/health` returns `{"success":true,…}`
+- [ ] Student site loads at `https://nexora-web.onrender.com` and you can
+      register + log in.
+- [ ] Admin console loads and the seed admin can log in (dashboard shows
+      counts).
+- [ ] Forgot password → a 6-digit code arrives by email and resets the
+      password (confirms SMTP works).
+- [ ] AI Tutor answers a question (confirms `OPENROUTER_API_KEY`, if set).
+- [ ] Community, leaderboard, and tournaments pages load.
+
+## 6. Updating the site later
+
+Push to `main` → each service **auto-deploys** on push (Render watches
+the branch). Watch the **Logs** tab of each service during the build.
+Environment changes need a redeploy — Render prompts you when a
+variable changes.
+
+## 7. OpenRouter (AI Tutor + AI quiz generation)
+
+OpenRouter is used **only** for AI features. The rest of the platform
 works without it.
 
-- Get a key at **openrouter.ai → Keys** (free tier works for testing;
-  `openai/gpt-4o-mini` is cheap and good enough).
-- Set **`OPENROUTER_API_KEY`** on the **`nexora-api` service only** —
-  not on the web or admin services.
-- Optionally set `OPENROUTER_MODEL` to a different model id, and
-  `AI_DAILY_LIMIT` (default `20`) to cap AI calls per user per day.
-- Without a key, the AI Tutor and "generate quiz with AI" return an
-  honest error: *"AI tutoring is not configured yet (OpenRouter API key
-  missing)"* — nothing breaks.
+1. Get a key at [openrouter.ai → Keys](https://openrouter.ai/keys)
+   (free tier is fine for testing).
+2. Set **`OPENROUTER_API_KEY` on the `nexora-api` service only** — not on
+   the web or admin services.
+3. Optionally set `OPENROUTER_MODEL` to any model id (default
+   `openai/gpt-4o-mini`) and `AI_DAILY_LIMIT` (default `20` AI messages
+   per user per day).
+4. The AI Tutor has a **model picker**: it lists models from OpenRouter
+   (default first, then free, then premium). Models marked ★ Premium are
+   selectable for everyone for now; the free-user lock will be switched
+   on once subscription tiers exist.
+5. Without a key, the AI Tutor and "generate quiz with AI" return an
+   honest error — *"AI tutoring is not configured yet (OpenRouter API
+   key missing)"* — and nothing else breaks.
 
-## Notes and honest limitations
+## 8. Troubleshooting
 
-- **Socket.IO state is in-memory** (battle rooms and matchmaking queues).
-  Run exactly **one instance** of `nexora-api` until a Redis adapter is added;
-  do not scale horizontally yet.
+| Symptom | Likely cause / fix |
+|---|---|
+| API build fails: `Cannot find module '@nexora/shared'` | Build command missing the shared build. Use the exact command from §2. |
+| API crashes on start: `MONGODB_URI must be a MongoDB connection string` | `MONGODB_URI` missing or set on the wrong service (it belongs on the API only). |
+| API crashes: `JWT_… must be a strong unique secret` | Secrets too short (< 32 chars) or still containing `dev-only`. |
+| Frontends load but the app says "API unavailable" | `NEXT_PUBLIC_API_URL` wrong or the frontend was built before the API existed — update the variable and **Manual Deploy**. |
+| Logged-in pages bounce to `/login` | `ALLOWED_ORIGINS` doesn't include the frontend URL (copy it exactly, no trailing slash). |
+| No verification / reset emails | SMTP variables missing or wrong. Check the API Logs for `SMTP not configured — email not sent`. Use an App Password for Gmail, not the account password. |
+| AI Tutor says "not configured" | `OPENROUTER_API_KEY` not set on the API service (or set on the wrong service). |
+| Everything is slow on the first request | Free-tier services spin down after 15 min idle. Use Starter for a real launch. |
+| Battles / matchmaking misbehave after scaling | Socket.IO state is in-memory — run **exactly one instance** of `nexora-api` until a Redis adapter is added. |
+
+## 9. Notes and honest limitations
+
+- **One API instance** (see above).
 - **Weekly reset** is triggered by an administrator
   (`POST /admin/competitions/weekly/finalize`) — no cron is wired in yet.
-  Schedule it externally (Render Cron Job) or rely on the manual control on
+  Schedule it externally (Render Cron Job) or use the manual control on
   the admin Competitions page.
-- **Browser push** delivers in-app notifications always; Web Push only fires
-  once `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` are set.
+- **Browser push** delivers in-app notifications always; Web Push only
+  fires once `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` are set.
 - Local development still uses `infrastructure/docker-compose.yml`
   (MongoDB 7 + Redis 7) — production always uses Atlas.
+- Locally, `npm run start -w @nexora/web` uses `$PORT` (default 3000)
+  and the admin default is 3001, so Render's assigned port is honoured.

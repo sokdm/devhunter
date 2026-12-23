@@ -195,10 +195,34 @@ export const examCreateSchema = z.object({
   status: z.enum(["draft", "published", "closed"]).default("draft"), sections: z.array(examSectionSchema).min(1).max(10),
 });
 export const manualMarkSchema = z.object({ marksAwarded: z.number().int().min(0), feedback: z.string().max(1000).optional() });
+export const DEFAULT_TUTOR_MODEL = "openai/gpt-4o-mini";
+
+/**
+ * Premium-tier tutor models. These are the paid/flagship models shown with a
+ * "Premium" badge in the AI tutor. All models are selectable for now — the
+ * free-user lock lives in the API (`assertTutorModelAllowed`) and will be
+ * switched on once subscription tiers exist. Adjust the list freely; matching
+ * is by OpenRouter id prefix.
+ */
+// Matched with regexes so that e.g. "openai/gpt-4o" matches but
+// "openai/gpt-4o-mini" (the default) does not.
+export const PREMIUM_TUTOR_MODEL_PATTERNS: RegExp[] = [
+  /^openai\/gpt-4o(?::|$)/, /^openai\/gpt-5/, /^openai\/o1/, /^openai\/o3/, /^openai\/o4/,
+  /^anthropic\/claude-(sonnet-4|opus-4|3\.5-sonnet)/,
+  /^google\/gemini-2\.5-pro/, /^google\/gemini-2\.0-pro/,
+  /^x-ai\/grok-4/, /^deepseek\/deepseek-r1/, /^deepseek\/deepseek-chat-v3/,
+  /^meta-llama\/llama-4/, /^meta-llama\/llama-3\.3-70b/, /^mistralai\/mistral-large/,
+];
+
+export function isPremiumTutorModel(id: string): boolean {
+  return PREMIUM_TUTOR_MODEL_PATTERNS.some((pattern) => pattern.test(id));
+}
+
 export const tutorMessageSchema = z.object({
   conversationId: z.string().optional(), message: z.string().trim().min(1).max(4000),
   mode: z.enum(TUTOR_MODES).default("general"), level: z.enum(TUTOR_LEVELS).default("standard"),
   subject: z.string().trim().max(60).optional(), channel: z.enum(["text", "voice"]).default("text"),
+  model: z.string().trim().min(1).max(120).regex(/^[a-zA-Z0-9._:/-]+$/, "Invalid model id").optional(),
 });
 export const generateQuizSchema = z.object({
   subject: z.string().trim().min(2).max(60), topic: z.string().trim().min(2).max(120),
