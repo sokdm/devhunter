@@ -13,7 +13,7 @@ export interface IUser {
   role: (typeof ROLES)[number]; status: "active" | "suspended" | "deactivated";
   emailVerified: boolean;
   emailVerificationTokenHash?: string; emailVerificationExpiresAt?: Date;
-  passwordResetTokenHash?: string; passwordResetExpiresAt?: Date;
+  passwordResetOtpHash?: string; passwordResetOtpExpiresAt?: Date; passwordResetOtpAttempts?: number; passwordResetOtpSentAt?: Date;
   country?: string; preferredLanguage: string; timeZone?: string; educationLevel?: string;
   subjectsOfInterest: string[]; learningGoals: string[]; dateOfBirth?: Date;
   avatarUrl?: string; bio?: string; interests: string[]; totalXp: number; currentStreak: number; mfaEnabled: boolean; mfaSecretEnc?: string;
@@ -50,8 +50,10 @@ const userSchema = new Schema<IUser>(
     emailVerified: { type: Boolean, default: false },
     emailVerificationTokenHash: { type: String, select: false },
     emailVerificationExpiresAt: { type: Date, select: false },
-    passwordResetTokenHash: { type: String, select: false },
-    passwordResetExpiresAt: { type: Date, select: false },
+    passwordResetOtpHash: { type: String, select: false },
+    passwordResetOtpExpiresAt: { type: Date, select: false },
+    passwordResetOtpAttempts: { type: Number, default: 0, min: 0 },
+    passwordResetOtpSentAt: { type: Date, select: false },
     country: { type: String, trim: true, maxlength: 80 },
     preferredLanguage: { type: String, default: "en", maxlength: 20 },
     timeZone: { type: String, default: "UTC", maxlength: 64 },

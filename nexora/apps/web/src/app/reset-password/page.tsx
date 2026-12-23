@@ -2,14 +2,15 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowRight, CheckCircle2, Loader2 } from "lucide-react";
+import { ArrowRight, CheckCircle2, KeyRound, Loader2 } from "lucide-react";
 import { AuthLayout, AuthAlert } from "@/components/AuthLayout";
 import { PasswordField } from "@/components/PasswordField";
-import { Button } from "@/components/ui";
+import { Button, Input, Label } from "@/components/ui";
 import { authApi } from "@/lib/api";
 
 function Inner() {
-  const token = useSearchParams().get("token") ?? "";
+  const [email, setEmail] = useState(useSearchParams().get("email") ?? "");
+  const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [done, setDone] = useState(false);
@@ -19,15 +20,15 @@ function Inner() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (password !== confirm) return setError("Passwords do not match.");
+    if (!/^\d{6}$/.test(code)) return setError("Enter the 6-digit code from your email.");
     setBusy(true); setError("");
-    try { await authApi.resetPassword({ token, password }); setDone(true); }
-    catch { setError("This link is invalid or has expired. Request a new reset link."); }
+    try { await authApi.resetPassword({ email, code, password }); setDone(true); }
+    catch { setError("That code is invalid or has expired. Request a new code from the forgotten password page."); }
     finally { setBusy(false); }
   }
 
   return (
-    <AuthLayout title="Choose a new password" subtitle="Make it strong and unique — you’ll use it every time you log in." image="/images/science-lab.jpg" imageAlt="Student in a science laboratory">
-      {!token && <div className="mb-5"><AuthAlert tone="info" message="This link is missing its token. Request a new reset link from the forgotten password page." /></div>}
+    <AuthLayout title="Choose a new password" subtitle="Enter the 6-digit code we emailed you, then choose a strong, unique password." image="/images/science-lab.jpg" imageAlt="Student in a science laboratory">
       {done ? (
         <div className="space-y-5 text-center">
           <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 animate-pop dark:bg-emerald-950 dark:text-emerald-300"><CheckCircle2 size={30} /></span>
@@ -37,14 +38,26 @@ function Inner() {
       ) : (
         <form onSubmit={submit} className="space-y-5">
           {error && <AuthAlert message={error} />}
+          <div>
+            <Label htmlFor="email">Email address</Label>
+            <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" placeholder="you@example.com" />
+          </div>
+          <div>
+            <Label htmlFor="code">6-digit code</Label>
+            <div className="relative">
+              <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-mist-300" size={17} />
+              <Input id="code" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} required inputMode="numeric" autoComplete="one-time-code" placeholder="123456" className="pl-10 text-center text-lg tracking-[0.4em]" />
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-ink-700/60 dark:text-mist-200">The code expires in 10 minutes and can be used once. After 5 wrong attempts it is blocked.</p>
+          </div>
           <PasswordField id="new-password" label="New password" value={password} onChange={setPassword} autoComplete="new-password" showStrength minLength={8} />
           <PasswordField id="confirm-password" label="Confirm new password" value={confirm} onChange={setConfirm} autoComplete="new-password" minLength={8} />
           <p className="text-xs text-ink-700/60 dark:text-mist-200">Tip: combine words with a number and symbol, e.g. “learn-2026!” — or use a password manager.</p>
-          <Button type="submit" className="w-full py-3 text-base" disabled={!token || busy}>
+          <Button type="submit" className="w-full py-3 text-base" disabled={busy || !email.trim() || code.length !== 6}>
             {busy ? <><Loader2 size={18} className="animate-spin" /> Resetting…</> : "Reset password"}
           </Button>
           <p className="text-center text-sm text-ink-700 dark:text-mist-200">
-            Need a new link? <Link href="/forgot-password" className="font-bold text-brand-600 hover:underline dark:text-brand-300">Request one</Link>
+            Code expired? <Link href="/forgot-password" className="font-bold text-brand-600 hover:underline dark:text-brand-300">Request a new code</Link>
           </p>
         </form>
       )}

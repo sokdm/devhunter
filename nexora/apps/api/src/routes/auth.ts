@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { forgotPasswordSchema, loginSchema, onboardingSchema, refreshSchema, registerSchema, resetPasswordSchema, verifyEmailSchema } from "@nexora/shared";
+import { forgotPasswordOtpSchema, loginSchema, onboardingSchema, refreshSchema, registerSchema, resetPasswordOtpSchema, verifyEmailSchema } from "@nexora/shared";
 import { validateBody } from "../middleware/validate.js";
 import { requireAuth } from "../middleware/auth.js";
 import { send, unauthorized } from "../utils/response.js";
@@ -77,12 +77,12 @@ authRouter.post("/verify-email", validateBody(verifyEmailSchema), async (req, re
   try { return send(res, await auth.verifyEmail(req.body.token)); } catch (e) { next(e); }
 });
 
-authRouter.post("/forgot-password", validateBody(forgotPasswordSchema), async (req, res, next) => {
-  try { return send(res, await auth.requestPasswordReset(req.body.email)); } catch (e) { next(e); }
+authRouter.post("/forgot-password", validateBody(forgotPasswordOtpSchema), async (req, res, next) => {
+  try { return send(res, await auth.requestPasswordResetOtp(req.body.email)); } catch (e) { next(e); }
 });
 
-authRouter.post("/reset-password", validateBody(resetPasswordSchema), async (req, res, next) => {
-  try { return send(res, await auth.resetPassword(req.body.token, req.body.password)); } catch (e) { next(e); }
+authRouter.post("/reset-password", validateBody(resetPasswordOtpSchema), async (req, res, next) => {
+  try { return send(res, await auth.resetPasswordWithOtp(req.body.email, req.body.code, req.body.password)); } catch (e) { next(e); }
 });
 
 authRouter.patch("/onboarding", requireAuth, validateBody(onboardingSchema), async (req, res, next) => {
