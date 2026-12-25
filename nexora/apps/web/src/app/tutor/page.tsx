@@ -26,6 +26,7 @@ export default function TutorPage() {
   const [conversations, setConversations] = useState<{ id: string; title: string; mode: string }[]>([]);
   const [usage, setUsage] = useState<{ used: number; limit: number; remaining: number } | null>(null);
   const [configured, setConfigured] = useState(true);
+  const [tutorUnavailable, setTutorUnavailable] = useState(false);
   const [models, setModels] = useState<TutorModel[]>([]);
   const [model, setModel] = useState<string>(() => (typeof window === "undefined" ? "" : window.localStorage.getItem("nexora-tutor-model") ?? ""));
   const [busy, setBusy] = useState(false);
@@ -55,11 +56,12 @@ export default function TutorPage() {
   useEffect(() => {
     apiJson<{ conversations: { id: string; title: string; mode: string }[] }>("/tutor/conversations").then((d) => setConversations(Array.isArray(d) ? d as never : d.conversations ?? [])).catch(() => {});
     apiJson<{ used: number; limit: number; remaining: number }>("/tutor/usage").then(setUsage).catch(() => {});
-    apiJson<{ models: TutorModel[] }>("/tutor/models").then((d) => {
+    apiJson<{ models: TutorModel[]; source: "openrouter" | "configured" }>("/tutor/models").then((d) => {
       setModels(d.models);
-      setConfigured(d.models.length > 0);
+      setConfigured(d.source === "openrouter" || d.models.length > 0);
+      setTutorUnavailable(d.source === "configured" && d.models.length === 0);
       setModel((current) => current && d.models.some((m) => m.id === current) ? current : (d.models.find((m) => m.isDefault)?.id ?? d.models[0]?.id ?? ""));
-    }).catch(() => setConfigured(false));
+    }).catch(() => { setConfigured(false); setTutorUnavailable(true); });
     return () => { voiceSessionRef.current = false; turnControllerRef.current?.abort(); audioRef.current?.pause(); micStreamRef.current?.getTracks().forEach((track) => track.stop()); if (vadTimerRef.current !== null) window.clearInterval(vadTimerRef.current); void audioContextRef.current?.close(); };
   }, []);
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, busy]);
@@ -258,9 +260,9 @@ export default function TutorPage() {
             <h1 className="text-2xl font-extrabold">Talk with Tessa</h1>
             <p className="text-sm text-ink-700/75 dark:text-mist-200">Your Nexora tutor listens, answers aloud, and stops when you speak over her.</p>
           </div>
-          <Badge tone={configured ? "green" : "amber"}>{configured ? "AI online" : "AI not configured"}</Badge>
+          <Badge tone={!tutorUnavailable ? "green" : "amber"}>{tutorUnavailable ? "OpenRouter not configured" : "OpenRouter ready"}</Badge>
         </div>
-        {!configured && <p role="alert" className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200">Tessa needs the server&apos;s OpenRouter API key. Configure <code>OPENROUTER_API_KEY</code> on the Nexora API service.</p>}
+        {tutorUnavailable && <p role="alert" className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200">Tessa needs the server&apos;s OpenRouter API key. Configure <code>OPENROUTER_API_KEY</code> on the Nexora API service.</p>}
         {usage && <p className="text-xs text-ink-700/70 dark:text-mist-200">AI usage today: {usage.used}/{usage.limit} messages ({usage.remaining} remaining)</p>}
         <Card>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -294,7 +296,7 @@ export default function TutorPage() {
           {error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-200">{error}</p>}
           <div className="space-y-3 border-t border-mist-200 pt-4 dark:border-ink-700">
             <div className="flex flex-wrap gap-2">
-              <button onClick={toggleVoiceSession} disabled={!configured} className={`flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold text-white ${voiceSession ? "bg-red-600" : "bg-brand-600"}`} aria-pressed={voiceSession}>
+              <button onClick={() => { void toggleVoiceSession(); }} disabled={tutorUnavailable} className={`flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold text-white ${voiceSession ? "bg-red-600" : "bg-brand-600"}`} aria-pressed={voiceSession}>
                 {voiceSession ? <MicOff size={17} /> : <Mic size={17} />} {voiceSession ? "End voice session" : "Start voice session"}
               </button>
               {speaking && <button onClick={interruptTurn} className="flex items-center gap-2 rounded-full bg-mist-100 px-4 py-2.5 text-sm font-semibold dark:bg-ink-800"><Square size={15} /> Interrupt Tessa</button>}

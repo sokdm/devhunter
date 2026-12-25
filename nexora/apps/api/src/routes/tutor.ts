@@ -8,9 +8,31 @@ import { TutorConversation, TutorMessage } from "../models/Tutor.js";
 import * as tutor from "../services/aiTutorService.js";
 import { badRequest } from "../utils/response.js";
 
+const allowedAudioTypes = new Set(["audio/webm", "audio/ogg", "audio/mp4", "audio/wav"]);
+function handleAudioUploadError(error: unknown, _req: express.Request, _res: express.Response, next: express.NextFunction) {
+  if (error && typeof error === "object" && "type" in error && error.type === "entity.too.large") {
+    return next(Object.assign(new Error("Audio upload exceeds the 8 MB limit"), { status: 413 }));
+  }
+  return next(error);
+}
+
 export const tutorRouter = Router();
 tutorRouter.use(requireAuth);
 
+tutorRouter.post("/transcribe", (req, res, next) => {
+  const mediaType = String(req.headers["content-type"] ?? "").split(";")[0].toLowerCase();
+  if (!allowedAudioTypes.has(mediaType)) return next(badRequest("Use WebM, Ogg, MP4, or WAV audio"));
+  return express.raw({ type: () => true, limit: "8mb" })(req, res, (error) => error ? handleAudioUploadError(error, req, res, next) : next());
+}, async (req, res, next) => {
+  const controller = new AbortController();
+  res.on("close", () => controller.abort());
+  try {
+    if (!Buffer.isBuffer(req.body)) return next(badRequest("Audio data is required"));
+    const contentType = String(req.headers["content-type"] ?? "audio/webm").split(";")[0].toLowerCase();
+    const text = await tutor.transcribeTutorAudio(req.body, contentType, controller.signal);
+    return send(res, { text });
+  } catch (e) { if (!res.destroyed) next(e); }
+});
 tutorRouter.post("/speech", validateBody(z.object({ text: z.string().trim().min(1).max(900) })), async (req, res, next) => {
   const controller = new AbortController();
   res.on("close", () => controller.abort());
@@ -21,17 +43,6 @@ tutorRouter.post("/speech", validateBody(z.object({ text: z.string().trim().min(
     res.setHeader("Cache-Control", "no-store");
     const bytes = Buffer.from(await audio.arrayBuffer());
     if (!res.destroyed) res.end(bytes);
-  } catch (e) { if (!res.destroyed) next(e); }
-});
-
-tutorRouter.post("/transcribe", express.raw({ type: ["audio/webm", "audio/ogg", "audio/mp4", "audio/wav"], limit: "8mb" }), async (req, res, next) => {
-  const controller = new AbortController();
-  res.on("close", () => controller.abort());
-  try {
-    if (!Buffer.isBuffer(req.body)) return next(badRequest("Audio data is required"));
-    const contentType = String(req.headers["content-type"] ?? "audio/webm").split(";")[0];
-    const text = await tutor.transcribeTutorAudio(req.body, contentType, controller.signal);
-    return send(res, { text });
   } catch (e) { if (!res.destroyed) next(e); }
 });
 

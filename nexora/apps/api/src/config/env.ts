@@ -4,7 +4,7 @@ import { z } from "zod";
 const schema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(4000),
-  APP_URL: z.string().url().default("http://localhost:3000"),
+  APP_URL: z.string().trim().transform((value) => /^https?:\/\//i.test(value) ? value : `https://${value}`).pipe(z.string().url({ message: "must be a valid public URL, for example https://nexora-web.onrender.com" })).default("http://localhost:3000"),
   ALLOWED_ORIGINS: z.string().default(""),
   JWT_ACCESS_SECRET: z.string().min(32).default("dev-only-access-secret-change-me-please-32"),
   JWT_REFRESH_SECRET: z.string().min(32).default("dev-only-refresh-secret-change-me-please-32"),
@@ -13,7 +13,7 @@ const schema = z.object({
   CLOUDINARY_CLOUD_NAME: z.string().optional(),
   CLOUDINARY_API_KEY: z.string().optional(),
   CLOUDINARY_API_SECRET: z.string().optional(),
-  OPENROUTER_API_KEY: z.string().optional(),
+  OPENROUTER_API_KEY: z.string().min(1).optional(),
   OPENROUTER_MODEL: z.string().default("openai/gpt-4o-mini"),
   OPENROUTER_TTS_MODEL: z.string().default("elevenlabs/eleven-v3-conversational"),
   OPENROUTER_TTS_VOICE: z.string().default("sarah"),
@@ -36,7 +36,7 @@ const schema = z.object({
 
 const parsed = schema.safeParse(process.env);
 if (!parsed.success) {
-  throw new Error(`Invalid API environment: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
+  throw new Error(`Invalid API environment: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}${i.path[0] === "APP_URL" ? ` (received ${JSON.stringify(process.env.APP_URL ?? "<unset>")})` : ""}`).join("; ")}`);
 }
 const env = parsed.data;
 if (env.NODE_ENV === "production") {

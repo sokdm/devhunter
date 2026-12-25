@@ -125,7 +125,7 @@ export async function synthesizeTutorSpeech(input: string, signal?: AbortSignal)
     signal,
   });
   if (!res.ok) throw serviceUnavailable(`OpenRouter speech service returned ${res.status}`);
-  return res;
+  return new Response(res.body, { status: res.status, headers: res.headers });
 }
 
 export async function transcribeTutorAudio(audio: Buffer, contentType: string, signal?: AbortSignal): Promise<string> {
