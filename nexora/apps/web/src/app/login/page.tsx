@@ -32,7 +32,7 @@ export default function LoginPage() {
         else window.localStorage.removeItem("nexora-remember-identifier");
       } catch { /* ignore */ }
       const { user } = await authApi.login({ identifier, password });
-      router.push(user.onboardingCompleted ? "/dashboard" : "/onboarding");
+      router.push("/dashboard");
     } catch (err) {
       setError(err instanceof ApiRequestError ? err.message : "Login failed. Check that the API is running.");
     } finally { setBusy(false); }

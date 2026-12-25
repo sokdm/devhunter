@@ -75,7 +75,11 @@ authRouter.get("/me", requireAuth, async (req, res, next) => {
 });
 
 authRouter.post("/verify-email", validateBody(verifyEmailSchema), async (req, res, next) => {
-  try { return send(res, await auth.verifyEmail(req.body.token)); } catch (e) { next(e); }
+  try {
+    const result = await auth.verifyEmail(req.body.token);
+    await auth.issueSession(res, result.user);
+    return send(res, { verified: true, user: auth.toPublicUser(result.user) });
+  } catch (e) { next(e); }
 });
 
 authRouter.post("/forgot-password", validateBody(forgotPasswordOtpSchema), async (req, res, next) => {

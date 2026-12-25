@@ -52,10 +52,9 @@ export default function RegisterPage() {
       <AuthLayout title="You’re in!" subtitle="Your account has been created. One last step keeps your account secure.">
         <div className="space-y-5 text-center">
           <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 animate-pop dark:bg-emerald-950 dark:text-emerald-300"><MailCheck size={30} /></span>
-          <AuthAlert tone="success" message="Check your email for a verification link — then complete onboarding to personalise your learning path." />
+          <AuthAlert tone="success" message="Check your email for a verification link. After you verify your address, we’ll take you straight to your dashboard." />
           <div className="space-y-3">
-            <Button href="/onboarding" className="w-full py-3">Continue to onboarding <ArrowRight size={17} /></Button>
-            <Button href="/login" variant="secondary" className="w-full py-3">Back to log in</Button>
+            <Button href="/login" className="w-full py-3">Back to log in <ArrowRight size={17} /></Button>
           </div>
         </div>
       </AuthLayout>

@@ -74,6 +74,9 @@ export async function register(input: RegisterInput) {
     subjectsOfInterest: input.subjectsOfInterest,
     learningGoals: input.learningGoals,
     dateOfBirth: input.dateOfBirth,
+    // Registration already collects the student's profile and learning
+    // preferences, so there is no separate onboarding step after verification.
+    onboardingCompleted: true,
     emailVerificationTokenHash: hash,
     emailVerificationExpiresAt: new Date(Date.now() + 24 * 3600 * 1000),
   });
@@ -165,7 +168,7 @@ export async function verifyEmail(token: string) {
   user.emailVerificationTokenHash = undefined;
   user.emailVerificationExpiresAt = undefined;
   await user.save();
-  return { verified: true };
+  return { verified: true, user: user.toObject() as unknown as Record<string, unknown> };
 }
 
 export const RESET_OTP_TTL_MS = 10 * 60 * 1000;
