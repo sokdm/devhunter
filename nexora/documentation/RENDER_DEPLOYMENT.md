@@ -62,7 +62,7 @@ The frontends need the API's URL, so create the API first.
    | Variable | Value |
    |---|---|
    | `MONGODB_URI` | Your Atlas string from §1 |
-   | `ALLOWED_ORIGINS` | `https://nexora-web.onrender.com,https://nexora-admin.onrender.com` — use the real URLs of your two frontend services (see §3) |
+   | `ALLOWED_ORIGINS` | `https://nexora-web.onrender.com,https://nexora-admin.onrender.com` — use the real URLs of your two frontend services (see §3). If omitted, the API allows only `APP_URL` (student site), and admin browser requests will be blocked. |
    | `APP_URL` | `https://nexora-web.onrender.com` (student site URL; enter the complete `https://` URL only, with no quotes, label, or trailing path) |
    | `JWT_ACCESS_SECRET` | Long random string, 32+ characters |
    | `JWT_REFRESH_SECRET` | A different long random string, 32+ characters |
@@ -169,6 +169,7 @@ works without it.
 |---|---|
 | `npm ci` says no package-lock.json | Set the Render service **Root Directory** to `nexora` (not blank and not `nexora/apps/web` or `nexora/apps/admin`). The committed lockfile is at `nexora/package-lock.json`. Save the setting and redeploy. |
 | API startup says `APP_URL: Invalid url` | In the API service Environment tab, set `APP_URL` to the complete public student URL such as `https://nexora-web.onrender.com`. Do not enter `nexora-web.onrender.com`, `$APP_URL`, quotes, or `/verify-email`. |
+| API startup says `ALLOWED_ORIGINS` is missing | The API now starts with `APP_URL` as its sole allowed browser origin. To enable both frontends, add both full HTTPS origins to `ALLOWED_ORIGINS`, separated by a comma, with no quotes or trailing slashes. |
 | API build fails: `Cannot find module '@nexora/shared'` | Build command missing the shared build. Use the exact command from §2. |
 | API crashes on start: `MONGODB_URI must be a MongoDB connection string` | `MONGODB_URI` missing or set on the wrong service (it belongs on the API only). |
 | API crashes: `JWT_… must be a strong unique secret` | Secrets too short (< 32 chars) or still containing `dev-only`. |

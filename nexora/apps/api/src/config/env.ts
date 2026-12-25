@@ -43,9 +43,11 @@ if (env.NODE_ENV === "production") {
   if (!env.JWT_ACCESS_SECRET || env.JWT_ACCESS_SECRET.includes("dev-only")) throw new Error("JWT_ACCESS_SECRET must be a strong unique secret in production");
   if (!env.JWT_REFRESH_SECRET || env.JWT_REFRESH_SECRET.includes("dev-only")) throw new Error("JWT_REFRESH_SECRET must be a strong unique secret in production");
   if (!env.MONGODB_URI.startsWith("mongodb")) throw new Error("MONGODB_URI must be a MongoDB connection string");
-  if (!env.ALLOWED_ORIGINS.split(",").some((origin) => origin.trim())) throw new Error("ALLOWED_ORIGINS must contain the exact production web and admin origins");
   if (!env.OPENROUTER_API_KEY) throw new Error("OPENROUTER_API_KEY is required in production; Nexora's AI tutor and Tessa voice depend on it");
 }
 export default env;
-export const allowedOrigins = env.ALLOWED_ORIGINS.split(",").map((s) => s.trim()).filter(Boolean);
+const configuredOrigins = env.ALLOWED_ORIGINS.split(",").map((s) => s.trim()).filter(Boolean);
+// Keep production CORS fail-closed if the optional list was omitted: only the
+// configured student app origin is allowed until the admin origin is added.
+export const allowedOrigins = configuredOrigins.length ? configuredOrigins : [env.APP_URL];
 export const isProd = env.NODE_ENV === "production";
