@@ -1,6 +1,9 @@
 import type { ClientLesson, QuizGrade } from "@nexora/shared";
 
-export const TUTOR_API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api/v1";
+import { CLIENT_API_BASE } from "./api-base";
+
+// Same-origin proxy: the upstream API is resolved at runtime on the server.
+export const TUTOR_API = CLIENT_API_BASE;
 
 export class TutorApiError extends Error {
   constructor(public status: number, message: string) {

@@ -1,6 +1,13 @@
 # Nexora API — v1 reference (Prompt 1)
 
-Base URL: `http://localhost:4000/api/v1` (set `NEXT_PUBLIC_API_URL` for the web app).
+Base URL: `http://localhost:4000/api/v1` locally.
+
+The student web app never calls that URL from the browser. It calls its own
+origin at `/api/v1/*`; the Next.js route handler
+(`apps/web/src/app/api/v1/[...path]/route.ts`) proxies to the API resolved at
+runtime from the server environment (`API_URL`, falling back to
+`http://localhost:4000/api/v1` outside production). The admin console still uses
+`NEXT_PUBLIC_API_URL`, which is inlined at build time.
 
 ## Conventions
 

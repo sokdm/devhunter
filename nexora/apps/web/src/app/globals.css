@@ -2,8 +2,16 @@
 @tailwind components;
 @tailwind utilities;
 
-:root { color-scheme: light; }
+:root {
+  color-scheme: light;
+  /* Measured at runtime by AppShell (includes env(safe-area-inset-bottom)). */
+  --app-nav: 4.75rem;
+}
 .dark { color-scheme: dark; }
+
+@media (min-width: 768px) {
+  :root { --app-nav: 0px; }
+}
 
 html { scroll-behavior: smooth; }
 body { @apply bg-mist-50 text-ink-900 antialiased dark:bg-ink-950 dark:text-mist-100; }

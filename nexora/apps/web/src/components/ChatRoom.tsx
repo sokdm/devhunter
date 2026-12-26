@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { CLIENT_API_BASE } from "@/lib/api-base";
 import { communityApi, getCommunitySocket, type ChatMessageData } from "@/lib/community";
 import { Avatar, Badge, Button, EmptyState, Input, TextArea } from "@/components/ui";
 import { Flag, Pin, SendHorizonal, Smile, ThumbsUp, Vote, MessageSquareQuote } from "lucide-react";
@@ -39,7 +40,7 @@ export default function ChatRoom({ scopeType, scopeId, title, subtitle }: Props)
   useEffect(() => {
     load();
     (scopeType === "channel" ? communityApi.pinnedChannel(scopeId) : communityApi.pinnedGroup(scopeId)).then(setPinned).catch(() => {});
-    fetch(`${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api/v1"}/auth/me`, { credentials: "include" }).then((r) => r.json()).then((j) => setMeId(j.data?.user?.id ?? "")).catch(() => {});
+    fetch(`${CLIENT_API_BASE}/auth/me`, { credentials: "include" }).then((r) => r.json()).then((j) => setMeId(j.data?.user?.id ?? "")).catch(() => {});
   }, [scopeType, scopeId]);
 
   useEffect(() => {

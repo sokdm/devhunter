@@ -94,8 +94,18 @@ Repeat for both — they differ only in name and build command.
 - **Build Command:**
   `npm ci && npm run build -w @nexora/shared && npm run build -w @nexora/web`
 - **Start Command:** `npm run start -w @nexora/web`
-- **Environment Variable:** `NEXT_PUBLIC_API_URL` =
-  `https://nexora-api.onrender.com/api/v1` (your API URL + `/api/v1`)
+- **Environment Variables:**
+  - `API_URL` = `https://nexora-api.onrender.com` (your API URL; `/api/v1`
+    is appended automatically and is safe to include)
+  - `NEXT_PUBLIC_APP_URL` = `https://nexora-web.onrender.com`
+  - `NEXT_PUBLIC_SOCKET_URL` (optional) = your API URL, for community chat
+    and live battles. Omit it when realtime is not used.
+
+The student site proxies every API call through its own origin. The browser
+requests `/api/v1/...` on the web domain, and the Next.js route handler
+`apps/web/src/app/api/v1/[...path]/route.ts` forwards it to `API_URL`. Nothing
+about the API is baked into the JavaScript bundle, and sessions survive because
+the API's cookies are relayed to the web origin.
 
 ### Admin console (`nexora-admin`)
 
@@ -106,9 +116,14 @@ Repeat for both — they differ only in name and build command.
 - **Environment Variable:** `NEXT_PUBLIC_API_URL` =
   `https://nexora-api.onrender.com/api/v1`
 
-⚠️ `NEXT_PUBLIC_API_URL` is **baked in at build time**. If you change it
-afterwards, redeploy that service. If you created the frontends before
-knowing the API URL, just update the variable and hit **Manual Deploy**.
+⚠️ `API_URL` on the student site is read **at request time**, so changing it
+only needs a restart — no rebuild. `NEXT_PUBLIC_*` values (and the admin
+console's `NEXT_PUBLIC_API_URL`) are still baked in at build time: change them
+and use **Manual Deploy**.
+
+Never put `API_URL` on the student site as `NEXT_PUBLIC_API_URL`: the browser
+would then call the API origin directly, which is what broke sessions and the
+AI tutor in earlier deployments.
 
 ## 4. Seed the database and create the first admin
 
@@ -127,6 +142,11 @@ knowing the API URL, just update the variable and hit **Manual Deploy**.
 - [ ] `https://nexora-api.onrender.com/api/v1/health` returns `{"success":true,…}`
 - [ ] Student site loads at `https://nexora-web.onrender.com` and you can
       register + log in.
+- [ ] In the browser's Network tab on the student site every API request is
+      same-origin (`/api/v1/...`) — never `localhost:4000` or the API host.
+- [ ] `https://nexora-web.onrender.com/api/v1/tutor/plans` returns the four
+      plans (this exercises the proxy). A `503 API_NOT_CONFIGURED` means
+      `API_URL` is missing on the **web** service.
 - [ ] Admin console loads and the seed admin can log in (dashboard shows
       counts).
 - [ ] Forgot password → a 6-digit code arrives by email and resets the
@@ -173,10 +193,12 @@ works without it.
 | API build fails: `Cannot find module '@nexora/shared'` | Build command missing the shared build. Use the exact command from §2. |
 | API crashes on start: `MONGODB_URI must be a MongoDB connection string` | `MONGODB_URI` missing or set on the wrong service (it belongs on the API only). |
 | API crashes: `JWT_… must be a strong unique secret` | Secrets too short (< 32 chars) or still containing `dev-only`. |
-| Frontends load but the app says "API unavailable" | `NEXT_PUBLIC_API_URL` wrong or the frontend was built before the API existed — update the variable and **Manual Deploy**. |
+| Student site says "Nexora can't reach its API right now" / "not connected to its API" | `API_URL` is missing or wrong on the **web** service. Set it to the API's public URL (no `/api/v1` needed) and restart. The banner names the exact problem. |
+| Student site shows "Sign in to use the AI tutor" while you are logged in | The browser has no session for the web origin: log in again on `https://nexora-web.onrender.com` (cookies do not transfer between domains). |
+| Admin console says "API unavailable" | The admin console still uses `NEXT_PUBLIC_API_URL`, which is baked in at build time — fix the variable and **Manual Deploy**. |
 | Logged-in pages bounce to `/login` | `ALLOWED_ORIGINS` doesn't include the frontend URL (copy it exactly, no trailing slash). |
 | No verification / reset emails | SMTP variables missing or wrong. Check the API Logs for `SMTP not configured — email not sent`. Use an App Password for Gmail, not the account password. |
-| AI Tutor or Tessa says "not configured" | `OPENROUTER_API_KEY` is missing from the API service. Production API startup requires this key. |
+| AI Tutor or Tessa says "not ready on the server" | `OPENROUTER_API_KEY` is missing from the API service, or OpenRouter rejected it. Check the API logs; the student-facing banner only appears when the API answers with an empty model list. |
 | Everything is slow on the first request | Free-tier services spin down after 15 min idle. Use Starter for a real launch. |
 | Battles / matchmaking misbehave after scaling | Socket.IO state is in-memory — run **exactly one instance** of `nexora-api` until a Redis adapter is added. |
 

@@ -96,6 +96,8 @@ const QUICK_ACTIONS = [
   { label: "Next topic", icon: ArrowUp, prompt: "What should I learn next after this topic? Teach me the next step." },
 ];
 
+type TutorConnection = "checking" | "ready" | "signed_out" | "unreachable" | "ai_unconfigured";
+
 const STAGE_COPY: Record<LessonStage, string> = {
   planning: "Choosing the best way to explain this…",
   drafting: "Writing the explanation, examples and visuals…",
@@ -133,7 +135,8 @@ export function TutorChat() {
   const [entitlements, setEntitlements] = useState<EntitlementResponse | null>(null);
   const [usage, setUsage] = useState<TutorUsage | null>(null);
   const [models, setModels] = useState<TutorModel[]>([]);
-  const [tutorUnavailable, setTutorUnavailable] = useState(false);
+  const [connection, setConnection] = useState<TutorConnection>("checking");
+  const [connectionDetail, setConnectionDetail] = useState("");
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [showControls, setShowControls] = useState(false);
   const [showRail, setShowRail] = useState(false);
@@ -180,8 +183,11 @@ export function TutorChat() {
       const state = await tutorApi.entitlements();
       setEntitlements(state);
       setUsage({ used: state.usage.aiMessages, limit: state.limits.dailyAiMessages, remaining: state.remaining.aiMessages, plan: state.plan, planName: state.name, resetAt: state.resetAt });
-    } catch {
-      /* keep the last known state */
+      return true;
+    } catch (entitlementError) {
+      if (entitlementError instanceof TutorApiError && entitlementError.status === 401) setConnection("signed_out");
+      /* otherwise keep the last known state */
+      return false;
     }
   }, []);
 
@@ -195,23 +201,39 @@ export function TutorChat() {
     if (data) setHistory(data.items);
   }, []);
 
+  const loadModels = useCallback(async () => {
+    try {
+      const data = await tutorApi.models();
+      setModels(data.models ?? []);
+      setSettings((current) => ({
+        ...current,
+        model: current.model && data.models?.some((model) => model.id === current.model)
+          ? current.model
+          : data.models?.find((model) => model.isDefault)?.id ?? data.models?.[0]?.id ?? "",
+      }));
+      // The API answers 200 with an empty "configured" list when OpenRouter is
+      // missing or rejected the key — that is the only AI-configuration signal.
+      setConnection(data.source === "configured" && (data.models?.length ?? 0) === 0 ? "ai_unconfigured" : "ready");
+      setConnectionDetail("");
+    } catch (modelError) {
+      const status = modelError instanceof TutorApiError ? modelError.status : 0;
+      setConnection(status === 401 ? "signed_out" : "unreachable");
+      setConnectionDetail(modelError instanceof Error ? modelError.message : "");
+    }
+  }, []);
+
+  const retryConnection = useCallback(async () => {
+    setConnection("checking");
+    setConnectionDetail("");
+    await Promise.all([loadModels(), refreshEntitlements()]);
+  }, [loadModels, refreshEntitlements]);
+
   useEffect(() => {
     void refreshEntitlements();
     void refreshConversations();
     void refreshHistory();
-    tutorApi.models()
-      .then((data) => {
-        setModels(data.models);
-        setTutorUnavailable(data.source === "configured" && data.models.length === 0);
-        setSettings((current) => ({
-          ...current,
-          model: current.model && data.models.some((model) => model.id === current.model)
-            ? current.model
-            : data.models.find((model) => model.isDefault)?.id ?? data.models[0]?.id ?? "",
-        }));
-      })
-      .catch(() => setTutorUnavailable(true));
-  }, [refreshEntitlements, refreshConversations, refreshHistory]);
+    void loadModels();
+  }, [refreshEntitlements, refreshConversations, refreshHistory, loadModels]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -337,6 +359,18 @@ export function TutorChat() {
   async function send(rawText?: string, options: { voice?: boolean } = {}) {
     const text = (rawText ?? input).trim();
     if (!text || busy) return;
+    if (connection !== "ready") {
+      setError(
+        connection === "signed_out"
+          ? "Sign in to ask Tessa a question — your lessons and progress are stored in your account."
+          : connection === "ai_unconfigured"
+            ? "The AI tutor is not ready on the server yet. An administrator needs to check the OpenRouter configuration."
+            : connection === "checking"
+              ? "Still connecting to the Nexora API. Please try again in a moment."
+              : "The tutor cannot reach the Nexora API right now. Please try again shortly.",
+      );
+      return;
+    }
     const controller = new AbortController();
     abortRef.current = controller;
     setBusy(true);
@@ -450,7 +484,9 @@ export function TutorChat() {
         const status = sendError instanceof TutorApiError ? sendError.status : 0;
         replaceAssistant({ pending: false, content: message, error: true });
         setError(message);
+        if (status === 401) setConnection("signed_out");
         if (status === 403) setUpgradeHint(true);
+        if (status === 502 && sendError instanceof TutorApiError) setConnection("unreachable");
       }
     } finally {
       setBusy(false);
@@ -576,9 +612,9 @@ export function TutorChat() {
   const hasMessages = messages.length > 0;
 
   return (
-    <div className="-mx-4 -my-6 flex flex-col sm:-mx-6 md:h-[calc(100dvh-8.5rem)] md:py-0">
+    <div className="flex h-full min-h-0 flex-col md:-mx-6 md:-my-6 md:h-[calc(100dvh-8.5rem)] md:py-0">
       {/* Top bar */}
-      <div className="flex items-center gap-2 border-b border-mist-200 bg-white/80 px-3 py-2.5 backdrop-blur dark:border-ink-700 dark:bg-ink-950/80 sm:px-4">
+      <div className="flex shrink-0 items-center gap-2 border-b border-mist-200 bg-white/80 px-3 py-2.5 backdrop-blur dark:border-ink-700 dark:bg-ink-950/80 sm:px-4">
         <button type="button" onClick={() => setShowRail(true)} aria-label="Open conversations" className="rounded-lg p-2 text-ink-700 hover:bg-mist-100 dark:text-mist-200 dark:hover:bg-ink-800 lg:hidden">
           <Menu size={18} />
         </button>
@@ -590,7 +626,13 @@ export function TutorChat() {
             <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-brand-700 dark:bg-brand-900/50 dark:text-brand-200">{planName}</span>
           </div>
           <p className="truncate text-[11px] text-ink-700/60 dark:text-mist-200/70">
-            {usage ? `${usage.remaining} of ${usage.limit} AI messages left today` : "Tessa · visual learning engine"}
+            {connection !== "ready"
+              ? connection === "checking"
+                ? "Connecting to the learning engine…"
+                : "Tessa · visual learning engine"
+              : usage
+                ? `${usage.remaining} of ${usage.limit} AI messages left today`
+                : "Tessa · visual learning engine"}
           </p>
         </div>
         <button type="button" onClick={() => setShowControls((value) => !value)} aria-expanded={showControls} className="inline-flex items-center gap-1.5 rounded-full border border-mist-200 px-2.5 py-1.5 text-xs font-semibold text-ink-700 transition hover:bg-mist-50 dark:border-ink-700 dark:text-mist-200 dark:hover:bg-ink-800">
@@ -739,10 +781,42 @@ export function TutorChat() {
         <div className="flex min-w-0 flex-1 flex-col bg-white dark:bg-ink-950">
           <div className="min-h-0 flex-1 overflow-y-auto">
             <div className="mx-auto w-full max-w-3xl px-3 py-4 sm:px-6">
-              {tutorUnavailable && (
-                <p role="alert" className="mb-4 rounded-xl bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
-                  The AI tutor needs an OpenRouter API key on the server. Add <code>OPENROUTER_API_KEY</code> to enable lessons.
-                </p>
+              {connection !== "ready" && connection !== "checking" && (
+                <div role="alert" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-100">
+                  {connection === "signed_out" ? (
+                    <>
+                      <p className="text-sm font-semibold">Sign in to use the AI tutor</p>
+                      <p className="mt-0.5 text-xs">
+                        Lessons, quizzes and progress are saved to your account.{" "}
+                        <Link href="/login" className="font-semibold underline underline-offset-2">Sign in</Link>
+                        {" or "}
+                        <Link href="/register" className="font-semibold underline underline-offset-2">create an account</Link>.
+                      </p>
+                    </>
+                  ) : connection === "ai_unconfigured" ? (
+                    <>
+                      <p className="text-sm font-semibold">The AI tutor is not ready on the server</p>
+                      <p className="mt-0.5 text-xs">
+                        The API is reachable but OpenRouter is not answering. Check <code>OPENROUTER_API_KEY</code> and the API service logs.
+                      </p>
+                      <button type="button" onClick={() => void retryConnection()} className="mt-2 rounded-full border border-amber-300 px-3 py-1 text-[11px] font-semibold hover:bg-amber-100 dark:border-amber-800 dark:hover:bg-amber-950/60">
+                        Check again
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-sm font-semibold">Nexora can&apos;t reach its API right now</p>
+                      <p className="mt-0.5 text-xs">
+                        {connectionDetail || "The API did not respond."}{" "}
+                        If you manage this deployment, make sure the API service is running and that the web service has{" "}
+                        <code>API_URL</code> set to the API&apos;s public URL, then restart it.
+                      </p>
+                      <button type="button" onClick={() => void retryConnection()} className="mt-2 rounded-full border border-amber-300 px-3 py-1 text-[11px] font-semibold hover:bg-amber-100 dark:border-amber-800 dark:hover:bg-amber-950/60">
+                        Try again
+                      </button>
+                    </>
+                  )}
+                </div>
               )}
 
               {!hasMessages && (
@@ -875,7 +949,7 @@ export function TutorChat() {
           </div>
 
           {/* Composer */}
-          <div className="sticky bottom-0 z-20 border-t border-mist-200 bg-white/95 px-3 pb-3 pt-2 backdrop-blur dark:border-ink-700 dark:bg-ink-950/95 sm:px-6 md:static md:z-auto">
+          <div className="z-20 shrink-0 border-t border-mist-200 bg-white/95 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur dark:border-ink-700 dark:bg-ink-950/95 sm:px-6 md:static md:z-auto md:pb-3">
             <div className="mx-auto w-full max-w-3xl">
               {hasMessages && (
                 <div className="mb-1.5 flex gap-1 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -883,7 +957,7 @@ export function TutorChat() {
                     <button
                       key={action.label}
                       type="button"
-                      disabled={busy}
+                      disabled={busy || connection !== "ready"}
                       onClick={() => void send(action.prompt)}
                       className="inline-flex shrink-0 items-center gap-1 rounded-full border border-mist-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-ink-700 transition hover:border-brand-300 hover:text-brand-700 disabled:opacity-50 dark:border-ink-700 dark:bg-ink-900 dark:text-mist-200 dark:hover:border-brand-700"
                     >
@@ -921,7 +995,19 @@ export function TutorChat() {
                     onChange={(event) => setInput(event.target.value)}
                     onKeyDown={composeKeyDown}
                     rows={1}
-                    placeholder={recording ? "Listening… tap the mic to stop" : transcribing ? "Transcribing your voice…" : "Ask Tessa anything about your studies…"}
+                    placeholder={
+                      recording
+                        ? "Listening… tap the mic to stop"
+                        : transcribing
+                          ? "Transcribing your voice…"
+                          : connection === "signed_out"
+                            ? "Sign in to ask Tessa a question"
+                            : connection === "unreachable"
+                              ? "Waiting for the Nexora API…"
+                              : connection === "checking"
+                                ? "Connecting…"
+                                : "Ask Tessa anything about your studies…"
+                    }
                     className="max-h-48 min-h-[2.5rem] flex-1 resize-none bg-transparent px-1 py-2 text-[0.9375rem] text-ink-900 placeholder:text-mist-300 focus:outline-none dark:text-white dark:placeholder:text-ink-600"
                   />
                   <div className="flex items-center gap-0.5 pb-0.5">
@@ -940,7 +1026,7 @@ export function TutorChat() {
                         <CircleStop size={17} aria-hidden />
                       </button>
                     ) : (
-                      <button type="submit" disabled={!input.trim() || transcribing} aria-label="Send message"
+                      <button type="submit" disabled={!input.trim() || transcribing || connection !== "ready"} aria-label="Send message"
                         className="ml-0.5 flex h-9 w-9 items-center justify-center rounded-full bg-brand-600 text-white transition hover:bg-brand-500 disabled:bg-mist-200 disabled:text-mist-300 dark:disabled:bg-ink-800 dark:disabled:text-ink-600">
                         <ArrowUp size={18} aria-hidden />
                       </button>

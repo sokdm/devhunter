@@ -1,9 +1,30 @@
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api/v1";
+import { CLIENT_API_BASE } from "./api-base";
+
+// Same-origin proxy: the upstream API is resolved at runtime on the server.
+const API_URL = CLIENT_API_BASE;
 
 export class ApiRequestError extends Error {
   constructor(public status: number, public code: string, message: string) {
     super(message);
   }
+}
+
+/**
+ * Turns any failed request into a message that tells the student what is
+ * actually wrong (signed out, API not configured, API unreachable, server
+ * error) instead of blaming their session for every failure.
+ */
+export function describeRequestFailure(error: unknown, fallback: string): string {
+  if (error instanceof ApiRequestError) {
+    if (error.code === "API_NOT_CONFIGURED" || error.code === "API_UNREACHABLE") return error.message;
+    if (error.status === 401) return "Please sign in to continue.";
+    if (error.status === 403) return error.message || "You do not have access to this yet.";
+    if (error.status === 429) return error.message || "You have reached your limit for now. Try again later.";
+    if (error.status >= 500) return "Nexora is having trouble right now. Please try again in a moment.";
+    return error.message || fallback;
+  }
+  if (error instanceof TypeError) return "We could not reach Nexora. Check your connection and try again.";
+  return fallback;
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {

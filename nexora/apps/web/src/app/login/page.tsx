@@ -6,7 +6,7 @@ import { Loader2, Mail, ShieldCheck, UserRound } from "lucide-react";
 import { AuthLayout, AuthAlert } from "@/components/AuthLayout";
 import { PasswordField } from "@/components/PasswordField";
 import { Button, Input, Label } from "@/components/ui";
-import { authApi, ApiRequestError } from "@/lib/api";
+import { authApi, describeRequestFailure } from "@/lib/api";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -34,7 +34,7 @@ export default function LoginPage() {
       const { user } = await authApi.login({ identifier, password });
       router.push("/dashboard");
     } catch (err) {
-      setError(err instanceof ApiRequestError ? err.message : "Login failed. Check that the API is running.");
+      setError(describeRequestFailure(err, "Login failed. Please try again."));
     } finally { setBusy(false); }
   }
 

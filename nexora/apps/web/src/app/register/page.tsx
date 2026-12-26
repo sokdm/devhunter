@@ -6,7 +6,7 @@ import { AuthLayout, AuthAlert } from "@/components/AuthLayout";
 import { PasswordField } from "@/components/PasswordField";
 import { Button, Input, Label, Select } from "@/components/ui";
 import { EDUCATION_LEVELS, LEARNING_GOALS, SUBJECTS } from "@nexora/shared";
-import { authApi, ApiRequestError } from "@/lib/api";
+import { authApi, describeRequestFailure } from "@/lib/api";
 
 const COUNTRIES = ["Nigeria", "Kenya", "Ghana", "South Africa", "India", "Philippines", "Brazil", "Mexico", "United Kingdom", "United States", "Japan", "Australia", "Canada", "France", "Germany", "Netherlands", "Other"];
 
@@ -43,7 +43,7 @@ export default function RegisterPage() {
       await authApi.register({ username: form.username, displayName: form.displayName, email: form.email, password: form.password, country: form.country || undefined, preferredLanguage: form.preferredLanguage, educationLevel: form.educationLevel, subjectsOfInterest: subjects, learningGoals: goals, acceptTerms: true });
       setDone(true);
     } catch (err) {
-      setError(err instanceof ApiRequestError ? err.message : "Registration failed. Check that the API is running.");
+      setError(describeRequestFailure(err, "Registration failed. Please try again."));
     } finally { setBusy(false); }
   }
 

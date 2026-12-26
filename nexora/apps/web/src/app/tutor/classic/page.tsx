@@ -1,12 +1,13 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { CLIENT_API_BASE } from "@/lib/api-base";
 import Link from "next/link";
 import { AppShell } from "@/components/layout";
 import { Badge, Button, Card, Input, Label, Select } from "@/components/ui";
 import { Bot, Mic, MicOff, Send, Square, UserRound } from "lucide-react";
 import { TUTOR_MODES, TUTOR_LEVELS } from "@nexora/shared";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api/v1";
+const API_URL = CLIENT_API_BASE;
 interface ChatMessage { id?: string; role: "user" | "assistant"; content: string }
 interface TutorModel { id: string; name?: string; contextLength?: number; premium: boolean; isDefault: boolean }
 

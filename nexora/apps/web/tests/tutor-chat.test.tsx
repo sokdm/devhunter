@@ -115,3 +115,53 @@ describe("tutor chat shell", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/File uploads are not included in your plan/);
   });
 });
+
+describe("tutor connection states", () => {
+  function respond(handler: (url: string) => Response | Promise<Response>) {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => handler(String(input))));
+  }
+
+  it("asks a signed-out visitor to sign in instead of blaming an API key", async () => {
+    respond((url) => {
+      if (url.endsWith("/tutor/entitlements")) return new Response(JSON.stringify({ success: false, error: { message: "Authentication required" } }), { status: 401 });
+      if (url.endsWith("/tutor/models")) return new Response(JSON.stringify({ success: false, error: { message: "Authentication required" } }), { status: 401 });
+      return envelope([]);
+    });
+    const { TutorChat } = await import("@/components/tutor/chat");
+    render(<TutorChat />);
+    expect(await screen.findByText(/Sign in to use the AI tutor/)).toBeInTheDocument();
+    expect(screen.queryByText(/OPENROUTER_API_KEY/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
+    expect(screen.getByLabelText("Ask the AI tutor")).toHaveAttribute("placeholder", "Sign in to ask Tessa a question");
+  });
+
+  it("reports an unreachable API and recovers when retried", async () => {
+    const user = userEvent.setup();
+    let offline = true;
+    respond((url) => {
+      if (offline) throw new TypeError("Failed to fetch");
+      if (url.endsWith("/tutor/entitlements")) return envelope(FREE_ENTITLEMENTS);
+      if (url.endsWith("/tutor/models")) return envelope({ models: [{ id: "openai/gpt-4o-mini", name: "GPT-4o mini", premium: false, isDefault: true }], source: "openrouter" });
+      return envelope([]);
+    });
+    const { TutorChat } = await import("@/components/tutor/chat");
+    render(<TutorChat />);
+    expect(await screen.findByText(/can't reach its API right now/)).toBeInTheDocument();
+    offline = false;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.queryByText(/can't reach its API right now/)).not.toBeInTheDocument());
+    expect(await screen.findByText(/20 of 20 AI messages left today/)).toBeInTheDocument();
+  });
+
+  it("says OpenRouter needs attention only when the API reports no models", async () => {
+    respond((url) => {
+      if (url.endsWith("/tutor/entitlements")) return envelope(FREE_ENTITLEMENTS);
+      if (url.endsWith("/tutor/models")) return envelope({ models: [], source: "configured" });
+      return envelope([]);
+    });
+    const { TutorChat } = await import("@/components/tutor/chat");
+    render(<TutorChat />);
+    expect(await screen.findByText(/The AI tutor is not ready on the server/)).toBeInTheDocument();
+    expect(screen.getByText(/OPENROUTER_API_KEY/)).toBeInTheDocument();
+  });
+});
