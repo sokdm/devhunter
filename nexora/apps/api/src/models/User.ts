@@ -12,6 +12,8 @@ export interface IUser {
   username: string; displayName: string; email: string; passwordHash: string;
   role: (typeof ROLES)[number]; status: "active" | "suspended" | "deactivated";
   emailVerified: boolean;
+  /** Blue "verified student" badge, granted by an administrator. */
+  verified: boolean;
   emailVerificationTokenHash?: string; emailVerificationExpiresAt?: Date;
   passwordResetOtpHash?: string; passwordResetOtpExpiresAt?: Date; passwordResetOtpAttempts?: number; passwordResetOtpSentAt?: Date;
   country?: string; preferredLanguage: string; timeZone?: string; educationLevel?: string;
@@ -49,6 +51,7 @@ const userSchema = new Schema<IUser>(
     role: { type: String, enum: ROLES, default: "student", index: true },
     status: { type: String, enum: ["active", "suspended", "deactivated"], default: "active" },
     emailVerified: { type: Boolean, default: false },
+    verified: { type: Boolean, default: false, index: true },
     emailVerificationTokenHash: { type: String, select: false },
     emailVerificationExpiresAt: { type: Date, select: false },
     passwordResetOtpHash: { type: String, select: false },

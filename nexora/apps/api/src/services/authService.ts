@@ -22,6 +22,7 @@ export function toPublicUser(u: Record<string, unknown>) {
     role: u.role,
     status: u.status,
     emailVerified: u.emailVerified,
+    verified: Boolean(u.verified),
     country: u.country,
     preferredLanguage: u.preferredLanguage,
     educationLevel: u.educationLevel,

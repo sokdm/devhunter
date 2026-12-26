@@ -5,6 +5,7 @@ import { api } from "./api";
 export interface PublicUser {
   id: string; username: string; displayName: string; avatar?: string | null;
   country?: string | null; level: number; xp: number; streak: number;
+  verified?: boolean; role?: string;
 }
 
 export interface Channel {
@@ -14,7 +15,7 @@ export interface Channel {
 
 export interface ChatMessageData {
   id: string; scopeType: "channel" | "group"; scopeId: string; author: PublicUser;
-  content: string; kind: "text" | "poll" | "resource"; replyTo?: string | null;
+  content: string; kind: "text" | "poll" | "resource" | "image" | "voice" | "sticker"; replyTo?: string | null;
   poll?: { question: string; options: { text: string; votes: number; votedBy: string[] }[] } | null;
   resource?: { name: string; url: string; kind: string } | null;
   reactions: Record<string, string[]>; pinned: boolean; deleted: boolean; createdAt: string;
@@ -42,7 +43,7 @@ export const communityApi = {
   removeChannelModerator: (id: string, username: string) => fetchJson(`/community/channels/${id}/moderators/${username}`, "DELETE"),
   channelMessages: (id: string, before?: string) => req.get<{ messages: ChatMessageData[]; hasMore: boolean }>(`/community/channels/${id}/messages${before ? `?before=${encodeURIComponent(before)}` : ""}`),
   pinnedChannel: (id: string) => req.get<ChatMessageData[]>(`/community/channels/${id}/pinned`),
-  sendChannelMessage: (id: string, body: { content: string; replyTo?: string; kind?: string; resource?: { name: string; url: string; kind: string } }) => req.post<ChatMessageData>(`/community/channels/${id}/messages`, body),
+  sendChannelMessage: (id: string, body: { content?: string; replyTo?: string; kind?: string; resource?: { name: string; url: string; kind: string } }) => req.post<ChatMessageData>(`/community/channels/${id}/messages`, body),
   createChannelPoll: (id: string, body: { question: string; options: string[] }) => req.post<ChatMessageData>(`/community/channels/${id}/poll`, body),
   reactChannel: (id: string, messageId: string, emoji: string) => req.post(`/community/channels/${id}/messages/${messageId}/react`, { emoji }),
   voteChannelPoll: (id: string, messageId: string, optionIndex: number) => req.post(`/community/channels/${id}/messages/${messageId}/poll`, { optionIndex }),
@@ -51,7 +52,7 @@ export const communityApi = {
 
   groupMessages: (id: string, before?: string) => req.get<{ messages: ChatMessageData[]; hasMore: boolean }>(`/community/groups/${id}/messages${before ? `?before=${encodeURIComponent(before)}` : ""}`),
   pinnedGroup: (id: string) => req.get<ChatMessageData[]>(`/community/groups/${id}/pinned`),
-  sendGroupMessage: (id: string, body: { content: string; replyTo?: string; kind?: string; resource?: { name: string; url: string; kind: string } }) => req.post<ChatMessageData>(`/community/groups/${id}/messages`, body),
+  sendGroupMessage: (id: string, body: { content?: string; replyTo?: string; kind?: string; resource?: { name: string; url: string; kind: string } }) => req.post<ChatMessageData>(`/community/groups/${id}/messages`, body),
   createGroupPoll: (id: string, body: { question: string; options: string[] }) => req.post<ChatMessageData>(`/community/groups/${id}/poll`, body),
   reactGroup: (id: string, messageId: string, emoji: string) => req.post(`/community/groups/${id}/messages/${messageId}/react`, { emoji }),
   voteGroupPoll: (id: string, messageId: string, optionIndex: number) => req.post(`/community/groups/${id}/messages/${messageId}/poll`, { optionIndex }),

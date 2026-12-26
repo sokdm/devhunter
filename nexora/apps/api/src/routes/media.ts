@@ -5,7 +5,7 @@ import { requireAuth } from "../middleware/auth.js";
 import { badRequest, send, notFound } from "../utils/response.js";
 import { toPublicUser } from "../services/authService.js";
 import { User } from "../models/User.js";
-import { isMediaConfigured, mediaFolders, uploadImageDataUrl, type MediaFolder } from "../services/mediaService.js";
+import { isMediaConfigured, mediaFolders, uploadChatAttachment, uploadImageDataUrl, type MediaFolder } from "../services/mediaService.js";
 
 const router = Router();
 // Uploads are base64 JSON, so this router needs a larger body limit than the
@@ -30,6 +30,16 @@ router.post("/image", async (req, res, next) => {
   try {
     const body = parseImageBody(req.body);
     send(res, await uploadImageDataUrl(body.image, body.folder as MediaFolder), 201);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/file", async (req, res, next) => {
+  try {
+    const parsed = z.object({ dataUrl: z.string().min(64) }).safeParse(req.body);
+    if (!parsed.success) throw badRequest("Validation failed", parsed.error.flatten().fieldErrors);
+    send(res, await uploadChatAttachment(parsed.data.dataUrl), 201);
   } catch (error) {
     next(error);
   }

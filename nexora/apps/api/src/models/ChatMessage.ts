@@ -2,7 +2,7 @@ import mongoose, { Schema, type Model, type Types } from "mongoose";
 export interface IPollOption { text: string; votes: Types.ObjectId[] }
 export interface IChatMessage {
   _id: Types.ObjectId; author: Types.ObjectId; channel?: Types.ObjectId; group?: Types.ObjectId;
-  content: string; kind: "text" | "poll" | "resource"; replyTo?: Types.ObjectId;
+  content: string; kind: "text" | "poll" | "resource" | "image" | "voice" | "sticker"; replyTo?: Types.ObjectId;
   poll?: { question: string; options: IPollOption[] };
   resource?: { name: string; url: string; kind: string };
   reactions: { user: Types.ObjectId; emoji: string }[];
@@ -15,8 +15,8 @@ const schema = new Schema<IChatMessage>(
     author: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
     channel: { type: Schema.Types.ObjectId, ref: "Channel", index: true },
     group: { type: Schema.Types.ObjectId, ref: "Group", index: true },
-    content: { type: String, required: true, maxlength: 2000 },
-    kind: { type: String, enum: ["text", "poll", "resource"], default: "text" },
+    content: { type: String, default: "", maxlength: 2000 },
+    kind: { type: String, enum: ["text", "poll", "resource", "image", "voice", "sticker"], default: "text" },
     replyTo: { type: Schema.Types.ObjectId, ref: "ChatMessage" },
     poll: { type: new Schema({ question: { type: String, required: true }, options: { type: [pollOptionSchema], default: [] } }, { _id: false }) },
     resource: { type: new Schema({ name: { type: String, required: true }, url: { type: String, required: true }, kind: { type: String, default: "link" } }, { _id: false }) },

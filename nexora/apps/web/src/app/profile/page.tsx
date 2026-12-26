@@ -5,7 +5,7 @@ import { Avatar, Badge, Button, Card, Input, Label, ProgressBar, Select } from "
 import { EDUCATION_LEVELS, LEARNING_GOALS, SUBJECTS } from "@nexora/shared";
 import { api, authApi, describeRequestFailure, mediaApi, type SessionUser } from "@/lib/api";
 import { gamificationApi } from "@/lib/gamification";
-import { Upload } from "lucide-react";
+import { Upload, BadgeCheck } from "lucide-react";
 
 interface Privacy { showCountry: boolean; showEmail: boolean; showRankings: boolean; showStreak: boolean; showAchievements: boolean; profileVisibility: string }
 
@@ -91,7 +91,11 @@ export default function ProfilePage() {
               <div className="flex flex-wrap items-center gap-5">
                 <Avatar name={user.displayName} src={user.avatarUrl} size={72} />
                 <div className="flex-1">
-                  <h2 className="text-xl font-extrabold">{user.displayName}</h2>
+                  <h2 className="flex items-center gap-1.5 text-xl font-extrabold">
+                    {user.displayName}
+                    {user.verified && <BadgeCheck size={18} className="text-sky-500" aria-label="Verified by Nexora" />}
+                  </h2>
+                  {user.verified && <p className="text-xs font-semibold text-sky-600 dark:text-sky-400">Verified student</p>}
                   <p className="text-sm text-ink-700/70 dark:text-mist-200">@{user.username} · {user.country ?? "Country hidden"} · {user.preferredLanguage ?? "en"}</p>
                   <div className="mt-2 flex flex-wrap gap-2">
                     <Badge tone="brand">Level {user.level} · {user.levelName}</Badge>

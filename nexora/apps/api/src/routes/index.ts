@@ -20,6 +20,7 @@ import moderationRouter from "./moderation.js";
 import presenceRouter from "./presence.js";
 import gamificationRouter from "./gamification.js";
 import adminGamificationRouter from "./adminGamification.js";
+import adminCommunityRouter from "./adminCommunity.js";
 
 export const apiRouter = Router();
 apiRouter.use("/health", healthRouter);
@@ -45,3 +46,4 @@ apiRouter.use("/moderation", moderationRouter);
 apiRouter.use("/presence", presenceRouter);
 apiRouter.use("/gamification", gamificationRouter);
 apiRouter.use("/admin", adminGamificationRouter);
+apiRouter.use("/admin", adminCommunityRouter);

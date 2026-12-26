@@ -30,6 +30,8 @@ export function publicUser(u: Partial<IUser> & { _id?: Types.ObjectId }) {
     level: levelForXp(u.totalXp ?? 0).level,
     xp: u.totalXp ?? 0,
     streak: u.currentStreak ?? 0,
+    verified: Boolean(u.verified),
+    role: u.role ?? "student",
   };
 }
 

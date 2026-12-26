@@ -1,17 +1,38 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CLIENT_API_BASE } from "@/lib/api-base";
+import { mediaApi } from "@/lib/api";
 import { communityApi, getCommunitySocket, type ChatMessageData } from "@/lib/community";
-import { Avatar, Badge, Button, EmptyState, Input, TextArea } from "@/components/ui";
-import { Flag, Pin, SendHorizonal, Smile, ThumbsUp, Vote, MessageSquareQuote } from "lucide-react";
+import { Avatar, Badge, EmptyState } from "@/components/ui";
+import { BadgeCheck, Flag, ImagePlus, Loader2, Mic, Pin, SendHorizonal, Smile, Square, Vote, MessageSquareQuote } from "lucide-react";
 
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "🎉", "🔥", "💡"];
+const STICKERS = ["🎓", "📚", "🧪", "🚀", "💡", "🙌", "🔥", "🎯", "😅", "❤️", "⭐", "🏆"];
 
 interface Props {
   scopeType: "channel" | "group";
   scopeId: string;
   title: string;
   subtitle?: string;
+}
+
+function sameDay(a: string, b: string) {
+  const da = new Date(a);
+  const db = new Date(b);
+  return da.getFullYear() === db.getFullYear() && da.getMonth() === db.getMonth() && da.getDate() === db.getDate();
+}
+
+function dayLabel(iso: string) {
+  const date = new Date(iso);
+  const today = new Date();
+  if (sameDay(iso, today.toISOString())) return "Today";
+  const yesterday = new Date(today.getTime() - 86_400_000);
+  if (sameDay(iso, yesterday.toISOString())) return "Yesterday";
+  return date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: date.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+}
+
+function clock(iso: string) {
+  return new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 }
 
 export default function ChatRoom({ scopeType, scopeId, title, subtitle }: Props) {
@@ -22,156 +43,396 @@ export default function ChatRoom({ scopeType, scopeId, title, subtitle }: Props)
   const [showPollForm, setShowPollForm] = useState(false);
   const [pollQuestion, setPollQuestion] = useState("");
   const [pollOptions, setPollOptions] = useState(["", ""]);
+  const [showStickers, setShowStickers] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [sending, setSending] = useState(false);
+  const [uploading, setUploading] = useState<"image" | "voice" | null>(null);
+  const [recording, setRecording] = useState(false);
+  const [seconds, setSeconds] = useState(0);
+  const [meId, setMeId] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
-  const [meId, setMeId] = useState<string>("");
+  const fileRef = useRef<HTMLInputElement>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const timerRef = useRef<number | null>(null);
 
-  const load = async (before?: string) => {
+  const load = useCallback(async (before?: string) => {
     try {
       const data = scopeType === "channel"
         ? await communityApi.channelMessages(scopeId, before)
         : await communityApi.groupMessages(scopeId, before);
       setMessages((prev) => (before ? [...data.messages, ...prev] : data.messages));
-    } catch (e: any) { setError(e.message ?? "Failed to load messages"); }
-    finally { setLoading(false); }
-  };
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : "Messages could not be loaded.");
+    } finally {
+      setLoading(false);
+    }
+  }, [scopeType, scopeId]);
 
   useEffect(() => {
-    load();
+    setLoading(true);
+    setMessages([]);
+    void load();
     (scopeType === "channel" ? communityApi.pinnedChannel(scopeId) : communityApi.pinnedGroup(scopeId)).then(setPinned).catch(() => {});
     fetch(`${CLIENT_API_BASE}/auth/me`, { credentials: "include" }).then((r) => r.json()).then((j) => setMeId(j.data?.user?.id ?? "")).catch(() => {});
-  }, [scopeType, scopeId]);
+  }, [scopeType, scopeId, load]);
 
   useEffect(() => {
     const socket = getCommunitySocket();
-    const event = scopeType === "channel" ? "channel:join" : "group:join";
-    socket.emit(event, scopeId);
-    const onMessage = (msg: ChatMessageData) => {
-      if (msg.scopeId === scopeId) setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+    socket.emit(scopeType === "channel" ? "channel:join" : "group:join", scopeId);
+    const onMessage = (message: ChatMessageData) => {
+      if (message.scopeId === scopeId) {
+        setMessages((prev) => (prev.some((item) => item.id === message.id) ? prev : [...prev, message]));
+      }
     };
-    const onError = (e: { message: string }) => setError(e.message);
+    const onError = (payload: { message?: string }) => setError(payload?.message ?? "The message could not be sent.");
     socket.on("chat:message", onMessage);
     socket.on("error", onError);
-    return () => { socket.off("chat:message", onMessage); socket.off("error", onError); socket.emit(scopeType === "channel" ? "channel:leave" : "group:leave", scopeId); };
+    return () => {
+      socket.off("chat:message", onMessage);
+      socket.off("error", onError);
+      socket.emit(scopeType === "channel" ? "channel:leave" : "group:leave", scopeId);
+    };
   }, [scopeType, scopeId]);
 
-  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages.length]);
+  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages.length]);
 
-  const send = () => {
-    if (!draft.trim()) return;
-    const socket = getCommunitySocket();
-    socket.emit("chat:send", { scopeType, scopeId, content: draft.trim(), replyTo: replyTo?.id });
-    setDraft(""); setReplyTo(null);
+  const append = useCallback((message: ChatMessageData) => {
+    setMessages((prev) => (prev.some((item) => item.id === message.id) ? prev : [...prev, message]));
+  }, []);
+
+  /** Sends over REST so the message is persisted even if realtime is down. */
+  const deliver = useCallback(async (payload: { content?: string; kind?: string; resource?: { name: string; url: string; kind: string } }) => {
+    setSending(true);
+    setError("");
+    try {
+      const body = { ...payload, replyTo: replyTo?.id };
+      const saved = scopeType === "channel"
+        ? await communityApi.sendChannelMessage(scopeId, body)
+        : await communityApi.sendGroupMessage(scopeId, body);
+      append(saved);
+      setReplyTo(null);
+      return true;
+    } catch (sendError) {
+      setError(sendError instanceof Error ? sendError.message : "The message could not be sent.");
+      return false;
+    } finally {
+      setSending(false);
+    }
+  }, [append, replyTo?.id, scopeId, scopeType]);
+
+  const send = async () => {
+    const text = draft.trim();
+    if (!text || sending) return;
+    setDraft("");
+    const ok = await deliver({ content: text, kind: "text" });
+    if (!ok) setDraft(text);
   };
 
-  const createPoll = () => {
-    const options = pollOptions.map((o) => o.trim()).filter(Boolean);
+  const createPoll = async () => {
+    const options = pollOptions.map((option) => option.trim()).filter(Boolean);
     if (!pollQuestion.trim() || options.length < 2) return;
-    getCommunitySocket().emit("chat:send", { scopeType, scopeId, poll: { question: pollQuestion.trim(), options } });
-    setPollQuestion(""); setPollOptions(["", ""]); setShowPollForm(false);
+    try {
+      const saved = scopeType === "channel"
+        ? await communityApi.createChannelPoll(scopeId, { question: pollQuestion.trim(), options })
+        : await communityApi.createGroupPoll(scopeId, { question: pollQuestion.trim(), options });
+      append(saved);
+      setPollQuestion("");
+      setPollOptions(["", ""]);
+      setShowPollForm(false);
+    } catch (pollError) {
+      setError(pollError instanceof Error ? pollError.message : "The poll could not be created.");
+    }
   };
 
-  const react = (msg: ChatMessageData, emoji: string) => {
-    (scopeType === "channel" ? communityApi.reactChannel(scopeId, msg.id, emoji) : communityApi.reactGroup(scopeId, msg.id, emoji))
-      .then(() => load()).catch(() => setError("Could not react"));
+  async function sendDataUrl(dataUrl: string, kind: "image" | "voice", name: string) {
+    setUploading(kind);
+    try {
+      const { url } = await mediaApi.uploadFile(dataUrl);
+      await deliver({ kind, resource: { url, name, kind } });
+    } catch (uploadError) {
+      setError(uploadError instanceof Error ? uploadError.message : "That attachment could not be uploaded.");
+    } finally {
+      setUploading(null);
+    }
+  }
+
+  async function handleImage(file: File) {
+    if (file.size > 4 * 1024 * 1024) { setError("Images must be smaller than 4 MB."); return; }
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(new Error("That file could not be read."));
+      reader.readAsDataURL(file);
+    });
+    await sendDataUrl(dataUrl, "image", file.name);
+  }
+
+  async function startRecording() {
+    if (recording || uploading) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      const recorder = new MediaRecorder(stream);
+      chunksRef.current = [];
+      recorder.ondataavailable = (event) => { if (event.data.size) chunksRef.current.push(event.data); };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((track) => track.stop());
+        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        if (blob.size < 800) { setError("That recording was too short."); return; }
+        const dataUrl = await new Promise<string>((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.readAsDataURL(blob);
+        });
+        await sendDataUrl(dataUrl, "voice", `Voice note · ${seconds}s`);
+      };
+      recorder.start();
+      recorderRef.current = recorder;
+      setRecording(true);
+      setSeconds(0);
+      timerRef.current = window.setInterval(() => setSeconds((value) => value + 1), 1000);
+    } catch {
+      setError("Microphone access was blocked. Allow the microphone to send a voice note.");
+    }
+  }
+
+  function stopRecording() {
+    recorderRef.current?.stop();
+    recorderRef.current = null;
+    setRecording(false);
+    if (timerRef.current) window.clearInterval(timerRef.current);
+    timerRef.current = null;
+  }
+
+  useEffect(() => () => { if (timerRef.current) window.clearInterval(timerRef.current); }, []);
+
+  const react = (message: ChatMessageData, emoji: string) => {
+    const call = scopeType === "channel" ? communityApi.reactChannel(scopeId, message.id, emoji) : communityApi.reactGroup(scopeId, message.id, emoji);
+    call.then(() => load()).catch(() => setError("Could not react"));
   };
 
-  const vote = (msg: ChatMessageData, idx: number) => {
-    (scopeType === "channel" ? communityApi.voteChannelPoll(scopeId, msg.id, idx) : communityApi.voteGroupPoll(scopeId, msg.id, idx))
-      .then(() => load()).catch(() => setError("Already voted or poll unavailable"));
+  const vote = (message: ChatMessageData, index: number) => {
+    const call = scopeType === "channel" ? communityApi.voteChannelPoll(scopeId, message.id, index) : communityApi.voteGroupPoll(scopeId, message.id, index);
+    call.then(() => load()).catch(() => setError("Already voted or poll unavailable"));
   };
 
-  const reportMessage = async (msg: ChatMessageData) => {
-    const reason = prompt("Report reason (harassment, spam, scam, inappropriate content…)") ?? "";
+  const reportMessage = async (message: ChatMessageData) => {
+    const reason = window.prompt("Report reason (harassment, spam, scam, inappropriate content…)") ?? "";
     if (!reason.trim()) return;
-    await communityApi.report({ targetType: "message", targetId: msg.id, reason: reason.trim() }).catch((e) => setError(e.message));
-    alert("Report submitted. Moderators will review it.");
+    await communityApi.report({ targetType: "message", targetId: message.id, reason: reason.trim() }).catch((reportError: Error) => setError(reportError.message));
+    window.alert("Report submitted. Moderators will review it.");
   };
+
+  const grouped = useMemo(() => messages, [messages]);
 
   return (
-    <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="text-2xl font-extrabold">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-ink-700/75 dark:text-mist-200">{subtitle}</p>}
+    <section className="flex h-[calc(100dvh-13rem)] min-h-[460px] flex-col overflow-hidden rounded-2xl border border-mist-200 bg-mist-50/60 dark:border-ink-700 dark:bg-ink-950/60" aria-label={title}>
+      <header className="flex shrink-0 items-center gap-2 border-b border-mist-200 bg-white/90 px-3 py-2.5 backdrop-blur dark:border-ink-700 dark:bg-ink-900/90 sm:px-4">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-bold text-ink-900 dark:text-white">{title}</p>
+          {subtitle ? <p className="truncate text-[11px] text-ink-700/70 dark:text-mist-200">{subtitle}</p> : null}
+        </div>
         {pinned.length > 0 && (
-          <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 dark:border-amber-900 dark:bg-amber-950/40">
-            <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-amber-700 dark:text-amber-300"><Pin size={12} /> Pinned</p>
-            {pinned.map((p) => <p key={p.id} className="mt-1 text-sm">“{p.content}” <span className="text-ink-700/60 dark:text-mist-200">— {p.author.displayName}</span></p>)}
+          <button
+            type="button"
+            className="flex max-w-[45%] items-center gap-1 truncate rounded-full border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
+            onClick={() => setReplyTo(pinned[0])}
+            title={pinned[0].content || pinned[0].resource?.name || "Pinned"}
+          >
+            <Pin size={11} aria-hidden /> <span className="truncate">{pinned[0].content || pinned[0].resource?.name || "Pinned"}</span>
+          </button>
+        )}
+      </header>
+
+      {error && (
+        <p role="alert" className="shrink-0 border-b border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900 dark:bg-red-950/60 dark:text-red-200">
+          {error}
+        </p>
+      )}
+
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-3 sm:px-4">
+        {loading && <p className="px-2 text-sm text-ink-700/70 dark:text-mist-200">Loading messages…</p>}
+        {!loading && grouped.length === 0 && (
+          <div className="flex h-full items-center justify-center">
+            <EmptyState title="No messages yet" body="Be the first to say hello. Messages are saved and visible to everyone in this room." />
           </div>
         )}
-      </div>
-      {error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-200">{error}</p>}
-      <div className="flex min-h-[420px] flex-col gap-3 rounded-2xl border border-mist-200 bg-white p-4 dark:border-ink-700 dark:bg-ink-900">
-        {loading && <p className="text-sm text-ink-700/70 dark:text-mist-200">Loading messages…</p>}
-        {!loading && messages.length === 0 && <EmptyState title="No messages yet" body="Be the first to say hello. Messages are saved and visible to everyone in this room." />}
-        {messages.map((m) => (
-          <article key={m.id} className="group flex gap-3 rounded-xl p-2 hover:bg-mist-50 dark:hover:bg-ink-800">
-            <Avatar name={m.author.displayName} src={m.author.avatar ?? undefined} size={36} />
-            <div className="min-w-0 flex-1">
-              <p className="text-sm">
-                <span className="font-bold">{m.author.displayName}</span>{" "}
-                <span className="text-ink-700/60 dark:text-mist-200">@{m.author.username}</span>{" "}
-                {m.author.country && <span className="text-ink-700/60 dark:text-mist-200">· {m.author.country}</span>}
-                <span className="ml-2 text-xs text-ink-700/50 dark:text-mist-200">{new Date(m.createdAt).toLocaleString()}</span>
-                {m.pinned && <Badge tone="amber">Pinned</Badge>}
-              </p>
-              {m.replyTo && <p className="flex items-center gap-1 text-xs text-ink-700/60 dark:text-mist-200"><MessageSquareQuote size={12} /> Replying to a message</p>}
-              <p className="mt-0.5 whitespace-pre-wrap break-words text-sm">{m.content}</p>
-              {m.resource && <p className="mt-1"><a href={m.resource.url} target="_blank" rel="noreferrer" className="text-sm font-semibold text-brand-600 underline">{m.resource.name}</a></p>}
-              {m.kind === "poll" && m.poll && (
-                <div className="mt-2 rounded-xl border border-mist-200 p-3 dark:border-ink-700">
-                  <p className="flex items-center gap-1.5 text-sm font-bold"><Vote size={14} /> {m.poll.question}</p>
-                  {m.poll.options.map((opt, i) => {
-                    const total = m.poll!.options.reduce((s, o) => s + o.votes, 0);
-                    const mine = meId && opt.votedBy.includes(meId);
-                    return (
-                      <button key={i} onClick={() => vote(m, i)} className={`mt-2 block w-full rounded-lg border px-3 py-2 text-left text-sm ${mine ? "border-brand-500 bg-brand-50 dark:bg-brand-950" : "border-mist-200 dark:border-ink-700"}`}>
-                        {opt.text} <span className="float-right font-semibold">{opt.votes} votes · {total ? Math.round((opt.votes / total) * 100) : 0}%</span>
-                      </button>
-                    );
-                  })}
-                </div>
+        {grouped.map((message, index) => {
+          const mine = Boolean(meId) && message.author.id === meId;
+          const showDay = index === 0 || !sameDay(grouped[index - 1].createdAt, message.createdAt);
+          const author = message.author;
+          const isSystem = author.role === "admin" || author.username === "nexora_ai";
+          return (
+            <div key={message.id}>
+              {showDay && (
+                <p className="my-3 text-center text-[11px] font-semibold uppercase tracking-wide text-ink-700/50 dark:text-mist-200/60">{dayLabel(message.createdAt)}</p>
               )}
-              <div className="mt-1 flex flex-wrap items-center gap-1">
-                {Object.entries(m.reactions).map(([emoji, users]) => (
-                  <button key={emoji} onClick={() => react(m, emoji)} className="rounded-full border border-mist-200 px-2 py-0.5 text-xs dark:border-ink-700">{emoji} {users.length}</button>
-                ))}
-                {QUICK_REACTIONS.map((e) => (
-                  <button key={e} onClick={() => react(m, e)} className="rounded-full px-1.5 py-0.5 text-xs opacity-0 transition group-hover:opacity-100" title="React">{e}</button>
-                ))}
-                <span className="ml-auto flex gap-1 opacity-0 transition group-hover:opacity-100">
-                  <button onClick={() => setReplyTo(m)} className="rounded px-2 py-0.5 text-xs hover:bg-mist-100 dark:hover:bg-ink-800">Reply</button>
-                  <button onClick={() => reportMessage(m)} className="flex items-center gap-1 rounded px-2 py-0.5 text-xs text-red-600 hover:bg-red-50"><Flag size={12} /> Report</button>
-                </span>
-              </div>
+              <article className={`group mb-2 flex gap-2 ${mine ? "flex-row-reverse" : ""}`}>
+                {!mine && <Avatar name={author.displayName} src={author.avatar ?? undefined} size={30} />}
+                <div className={`min-w-0 max-w-[82%] sm:max-w-[70%] ${mine ? "items-end text-right" : ""} flex flex-col`}>
+                  {!mine && (
+                    <p className="mb-0.5 flex items-center gap-1 px-1 text-[11px] font-semibold text-ink-700/80 dark:text-mist-200">
+                      <span className="truncate">{isSystem ? "Nexora AI" : author.displayName}</span>
+                      {(author.verified || isSystem) && <BadgeCheck size={12} className="shrink-0 text-sky-500" aria-label="Verified account" />}
+                      {isSystem && <Badge tone="brand">official</Badge>}
+                    </p>
+                  )}
+                  <div
+                    className={`rounded-2xl px-3 py-2 text-left text-sm shadow-sm ${
+                      mine
+                        ? "bg-brand-600 text-white dark:bg-brand-600"
+                        : isSystem
+                          ? "bg-brand-50 text-ink-900 ring-1 ring-brand-200 dark:bg-brand-950/50 dark:text-mist-100 dark:ring-brand-800"
+                          : "bg-white text-ink-900 dark:bg-ink-800 dark:text-mist-100"
+                    }`}
+                  >
+                    {message.replyTo && (
+                      <p className="mb-1 flex items-center gap-1 text-[11px] opacity-80"><MessageSquareQuote size={11} aria-hidden /> Replying to a message</p>
+                    )}
+                    {message.kind === "image" && message.resource && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={message.resource.url} alt={message.resource.name || "Shared image"} className="mb-1 max-h-64 w-full rounded-xl object-cover" />
+                    )}
+                    {message.kind === "voice" && message.resource && (
+                      <div className="mb-1 w-56 max-w-full">
+                        <audio controls preload="metadata" src={message.resource.url} className="w-full" />
+                        <p className="mt-1 text-[10px] opacity-70">{message.resource.name || "Voice note"}</p>
+                      </div>
+                    )}
+                    {message.kind === "sticker" ? (
+                      <p className="text-4xl leading-none">{message.content}</p>
+                    ) : (
+                      message.content && <p className="whitespace-pre-wrap break-words">{message.content}</p>
+                    )}
+                    {message.resource && message.kind !== "image" && message.kind !== "voice" && (
+                      <a href={message.resource.url} target="_blank" rel="noreferrer" className="mt-1 block text-xs font-semibold underline">{message.resource.name}</a>
+                    )}
+                    {message.kind === "poll" && message.poll && (
+                      <div className="mt-2 w-64 max-w-full">
+                        <p className="flex items-center gap-1.5 text-sm font-bold"><Vote size={14} /> {message.poll.question}</p>
+                        {message.poll.options.map((option, optionIndex) => {
+                          const total = message.poll!.options.reduce((sum, entry) => sum + entry.votes, 0);
+                          const chosen = Boolean(meId) && option.votedBy.includes(meId);
+                          return (
+                            <button
+                              key={optionIndex}
+                              onClick={() => vote(message, optionIndex)}
+                              className={`mt-2 block w-full rounded-lg border px-3 py-2 text-left text-sm ${chosen ? "border-brand-500 bg-brand-50 text-ink-900 dark:bg-brand-950" : "border-mist-200 text-current dark:border-ink-600"}`}
+                            >
+                              {option.text} <span className="float-right font-semibold">{option.votes} · {total ? Math.round((option.votes / total) * 100) : 0}%</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <p className={`mt-1 text-[10px] ${mine ? "text-white/70" : "text-ink-700/50 dark:text-mist-200/60"}`}>
+                      {clock(message.createdAt)}{message.pinned ? " · pinned" : ""}
+                    </p>
+                  </div>
+                  <div className={`mt-1 flex flex-wrap items-center gap-1 ${mine ? "justify-end" : ""}`}>
+                    {Object.entries(message.reactions).map(([emoji, users]) => (
+                      <button key={emoji} onClick={() => react(message, emoji)} className="rounded-full border border-mist-200 px-1.5 py-0.5 text-[10px] dark:border-ink-700">{emoji} {users.length}</button>
+                    ))}
+                    <span className="flex gap-0.5 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
+                      {QUICK_REACTIONS.slice(0, 3).map((emoji) => (
+                        <button key={emoji} onClick={() => react(message, emoji)} className="rounded-full px-1 text-[11px]" title="React" aria-label={`React ${emoji}`}>{emoji}</button>
+                      ))}
+                      <button onClick={() => setReplyTo(message)} className="rounded px-1 text-[10px] underline">Reply</button>
+                      <button onClick={() => void reportMessage(message)} className="rounded px-1 text-[10px] text-red-600" aria-label="Report message"><Flag size={10} /></button>
+                    </span>
+                  </div>
+                </div>
+              </article>
             </div>
-          </article>
-        ))}
+          );
+        })}
         <div ref={bottomRef} />
       </div>
-      <div className="flex gap-2">
-        <Button variant="ghost" onClick={() => setShowPollForm((s) => !s)}><Vote size={16} /> Poll</Button>
-        <div className="relative flex-1">
-          <Input value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") send(); }} placeholder={replyTo ? `Replying to ${replyTo.author.displayName}…` : "Write a message…"} />
-          {replyTo && <button onClick={() => setReplyTo(null)} className="absolute -top-6 right-0 text-xs text-brand-600">Cancel reply</button>}
-        </div>
-        <Button onClick={send}><SendHorizonal size={16} /> Send</Button>
-      </div>
-      {showPollForm && (
-        <div className="rounded-2xl border border-mist-200 bg-white p-4 dark:border-ink-700 dark:bg-ink-900">
-          <p className="font-bold">Create a poll</p>
-          <Input className="mt-2" value={pollQuestion} onChange={(e) => setPollQuestion(e.target.value)} placeholder="Question" />
-          <div className="mt-2 space-y-2">
-            {pollOptions.map((opt, i) => (
-              <Input key={i} value={opt} onChange={(e) => setPollOptions((s) => s.map((x, j) => (j === i ? e.target.value : x)))} placeholder={`Option ${i + 1}`} />
-            ))}
-            {pollOptions.length < 6 && <Button variant="ghost" onClick={() => setPollOptions((s) => [...s, ""])}>Add option</Button>}
-          </div>
-          <Button className="mt-3" onClick={createPoll}>Post poll</Button>
+
+      {replyTo && (
+        <div className="flex shrink-0 items-center gap-2 border-t border-mist-200 bg-white/80 px-3 py-1.5 text-xs dark:border-ink-700 dark:bg-ink-900/80">
+          <MessageSquareQuote size={12} aria-hidden /> Replying to <strong>{replyTo.author.displayName}</strong>
+          <button onClick={() => setReplyTo(null)} className="ml-auto text-brand-600 underline">Cancel</button>
         </div>
       )}
-      <p className="flex items-center gap-1.5 text-xs text-ink-700/60 dark:text-mist-200"><Smile size={12} /> World chat is public and moderated. No private direct messages exist — conversations stay in channels and groups.</p>
-    </div>
+
+      {showPollForm && (
+        <div className="shrink-0 space-y-2 border-t border-mist-200 bg-white/80 px-3 py-2 dark:border-ink-700 dark:bg-ink-900/80">
+          <input value={pollQuestion} onChange={(event) => setPollQuestion(event.target.value)} placeholder="Poll question" className="w-full rounded-lg border border-mist-200 bg-white px-2 py-1.5 text-sm dark:border-ink-700 dark:bg-ink-950 dark:text-white" />
+          {pollOptions.map((option, index) => (
+            <input key={index} value={option} onChange={(event) => setPollOptions((current) => current.map((item, i) => (i === index ? event.target.value : item)))} placeholder={`Option ${index + 1}`} className="w-full rounded-lg border border-mist-200 bg-white px-2 py-1.5 text-sm dark:border-ink-700 dark:bg-ink-950 dark:text-white" />
+          ))}
+          <div className="flex gap-2">
+            <button onClick={() => setPollOptions((current) => [...current, ""])} className="text-xs underline">Add option</button>
+            <button onClick={() => void createPoll()} className="ml-auto rounded-full bg-brand-600 px-3 py-1 text-xs font-semibold text-white">Create poll</button>
+          </div>
+        </div>
+      )}
+
+      {showStickers && (
+        <div className="grid shrink-0 grid-cols-6 gap-1 border-t border-mist-200 bg-white/80 p-2 dark:border-ink-700 dark:bg-ink-900/80">
+          {STICKERS.map((sticker) => (
+            <button
+              key={sticker}
+              onClick={async () => { setShowStickers(false); await deliver({ content: sticker, kind: "sticker" }); }}
+              className="rounded-lg py-1 text-2xl transition hover:bg-mist-100 dark:hover:bg-ink-800"
+              aria-label={`Send sticker ${sticker}`}
+            >
+              {sticker}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <footer className="shrink-0 border-t border-mist-200 bg-white/95 px-2 py-2 backdrop-blur dark:border-ink-700 dark:bg-ink-900/95 sm:px-3">
+        <div className="flex items-end gap-1">
+          <button onClick={() => fileRef.current?.click()} aria-label="Send an image" className="rounded-full p-2 text-ink-700 transition hover:bg-mist-100 dark:text-mist-200 dark:hover:bg-ink-800">
+            {uploading === "image" ? <Loader2 size={18} className="animate-spin" /> : <ImagePlus size={19} />}
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            className="hidden"
+            onChange={(event) => { const file = event.target.files?.[0]; if (file) void handleImage(file); event.target.value = ""; }}
+          />
+          <button onClick={() => setShowStickers((value) => !value)} aria-label="Send a sticker" className="rounded-full p-2 text-ink-700 transition hover:bg-mist-100 dark:text-mist-200 dark:hover:bg-ink-800"><Smile size={19} /></button>
+          <button onClick={() => setShowPollForm((value) => !value)} aria-label="Create a poll" className="rounded-full p-2 text-ink-700 transition hover:bg-mist-100 dark:text-mist-200 dark:hover:bg-ink-800"><Vote size={18} /></button>
+          <label htmlFor="chat-composer" className="sr-only">Message</label>
+          <textarea
+            id="chat-composer"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send(); }
+            }}
+            rows={1}
+            placeholder={recording ? `Recording ${seconds}s… tap the square to send` : "Write a message…"}
+            className="max-h-32 min-h-[2.5rem] flex-1 resize-none rounded-2xl border border-mist-200 bg-mist-50 px-3 py-2 text-base text-ink-900 placeholder:text-mist-300 focus:outline-none focus:ring-2 focus:ring-brand-200 dark:border-ink-700 dark:bg-ink-950 dark:text-white dark:placeholder:text-ink-600"
+          />
+          <button
+            onClick={() => (recording ? stopRecording() : void startRecording())}
+            disabled={uploading !== null}
+            aria-label={recording ? "Stop recording" : "Record a voice note"}
+            aria-pressed={recording}
+            className={`rounded-full p-2 transition ${recording ? "bg-red-100 text-red-600 dark:bg-red-950 dark:text-red-300" : "text-ink-700 hover:bg-mist-100 dark:text-mist-200 dark:hover:bg-ink-800"}`}
+          >
+            {uploading === "voice" ? <Loader2 size={18} className="animate-spin" /> : recording ? <Square size={16} /> : <Mic size={18} />}
+          </button>
+          <button
+            onClick={() => void send()}
+            disabled={!draft.trim() || sending}
+            aria-label="Send message"
+            className="rounded-full bg-brand-600 p-2.5 text-white transition hover:bg-brand-500 disabled:bg-mist-200 disabled:text-mist-300 dark:disabled:bg-ink-800 dark:disabled:text-ink-600"
+          >
+            {sending ? <Loader2 size={18} className="animate-spin" /> : <SendHorizonal size={18} />}
+          </button>
+        </div>
+        <p className="mt-1 hidden px-1 text-[10px] text-ink-700/50 dark:text-mist-200/50 sm:block">
+          Enter sends · Shift+Enter adds a line · messages are moderated and saved.
+        </p>
+      </footer>
+    </section>
   );
 }

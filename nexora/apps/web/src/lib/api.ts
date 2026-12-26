@@ -67,7 +67,7 @@ export const api = {
 
 export interface SessionUser {
   id: string; username: string; displayName: string; email?: string; role: string;
-  emailVerified: boolean; onboardingCompleted: boolean; totalXp: number; level: number; levelName: string;
+  emailVerified: boolean; verified?: boolean; onboardingCompleted: boolean; totalXp: number; level: number; levelName: string;
   currentStreak: number; country?: string; preferredLanguage?: string; avatarUrl?: string;
   subjectsOfInterest?: string[]; learningGoals?: string[]; educationLevel?: string;
 }
@@ -77,6 +77,7 @@ export const mediaApi = {
   uploadImage: (image: string, folder: "avatars" | "groups" | "lessons" = "avatars") =>
     api.post<{ url: string; publicId: string }>("/media/image", { image, folder }),
   uploadAvatar: (image: string) => api.post<{ url: string; user: SessionUser }>("/media/avatar", { image }),
+  uploadFile: (dataUrl: string) => api.post<{ url: string; publicId: string }>("/media/file", { dataUrl }),
 };
 
 export const authApi = {

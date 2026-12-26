@@ -39,7 +39,26 @@ export default function AdminUsersPage() {
                 </select>
               </td>
               <td className="px-4 py-3">{u.totalXp.toLocaleString()}</td>
-              <td className="px-4 py-3">{u.emailVerified ? "Yes" : "No"}</td>
+              <td className="px-4 py-3">
+                <div className="flex items-center gap-2">
+                  {u.verified ? <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-2 py-0.5 text-[11px] font-semibold text-sky-300">✔ Verified</span> : <span className="text-xs text-white/40">{u.emailVerified ? "Email only" : "No"}</span>}
+                  {u.id && (
+                    <button
+                      onClick={async () => {
+                        const next = !u.verified;
+                        try {
+                          await adminGamificationApi.setUserVerified(u.id!, next);
+                          setUsers((list) => list.map((item) => (item.id === u.id ? { ...item, verified: next } : item)));
+                        } catch { setError("The verification badge could not be changed."); }
+                      }}
+                      className="rounded-full border border-white/20 px-2 py-0.5 text-[11px]"
+                      aria-label={`${u.verified ? "Remove" : "Grant"} verified badge for ${u.username}`}
+                    >
+                      {u.verified ? "Unverify" : "Verify"}
+                    </button>
+                  )}
+                </div>
+              </td>
               <td className="px-4 py-3">
                 {u.id && u.status === "active" && <button onClick={async () => { if (!confirm(`Suspend ${u.username}? They will not be able to log in.`)) return; await adminGamificationApi.suspendUser(u.id!); location.reload(); }} className="rounded-full border border-white/20 px-3 py-1 text-xs">Suspend</button>}
                 {u.id && u.status !== "active" && <button onClick={async () => { if (!confirm(`Restore ${u.username} to active status?`)) return; await adminGamificationApi.restoreUser(u.id!); location.reload(); }} className="rounded-full border border-white/20 px-3 py-1 text-xs">Restore</button>}
