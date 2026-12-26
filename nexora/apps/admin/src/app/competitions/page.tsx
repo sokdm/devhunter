@@ -16,7 +16,7 @@ export default function AdminCompetitionsPage() {
   return (
     <AdminShell>
       <h1 className="text-2xl font-extrabold">Competitions</h1>
-      <p className="mt-1 text-sm text-white/70">Upcoming competitions from the catalogue. Creation and result entry arrive in a later prompt.</p>
+      <p className="mt-1 text-sm text-white/70">Upcoming and live competitions from the catalogue. Create new events from the <a href="/events" className="font-semibold text-brand-300 underline">Events</a> page — they appear for students immediately.</p>
       {error && <p role="alert" className="mt-4 rounded-xl bg-red-950 px-4 py-3 text-sm text-red-200">{error}</p>}
       <section className="mt-6 rounded-2xl border border-white/10 p-5">
         <h2 className="font-bold text-white">Weekly competition reset</h2>

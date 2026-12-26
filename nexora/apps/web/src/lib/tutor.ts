@@ -323,7 +323,7 @@ export async function streamChat(
   body: LessonRequest & { channel?: "text" | "voice" },
   handlers: {
     onText: (text: string) => void;
-    onDone: (payload: { conversationId?: string; messageId?: string }) => void;
+    onDone: (payload: { conversationId?: string; messageId?: string; xpAwarded?: number }) => void;
     signal?: AbortSignal;
   },
 ): Promise<void> {
@@ -340,7 +340,7 @@ export async function streamChat(
   }
   await consumeSse(res, (payload) => {
     if (typeof payload.text === "string") handlers.onText(payload.text);
-    if (payload.done) handlers.onDone(payload as { conversationId?: string; messageId?: string });
+    if (payload.done) handlers.onDone(payload as { conversationId?: string; messageId?: string; xpAwarded?: number });
   });
 }
 

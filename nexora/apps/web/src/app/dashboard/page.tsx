@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/layout";
+import { DailyTasks } from "@/components/DailyTasks";
 import { Avatar, Badge, Button, Card, EmptyState, ErrorState, ProgressBar, Skeleton } from "@/components/ui";
 import { Bot, Flame, Sparkles, Trophy, Users, Zap } from "lucide-react";
 import type { DashboardData } from "@nexora/shared";
@@ -11,6 +12,7 @@ import GamificationCard from "@/components/GamificationCard";
 
 export default function DashboardPage() {
   const [data, setData] = useState<DashboardData | null>(null);
+  const [loginReward, setLoginReward] = useState(0);
   const [error, setError] = useState("");
   const [isDemo, setIsDemo] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -29,6 +31,13 @@ export default function DashboardPage() {
   }
   useEffect(() => { load(); }, []);
 
+  useEffect(() => {
+    try {
+      const stored = Number(window.sessionStorage.getItem("nexora-daily-reward") ?? 0);
+      if (stored > 0) { setLoginReward(stored); window.sessionStorage.removeItem("nexora-daily-reward"); }
+    } catch { /* ignore */ }
+  }, []);
+
   return (
     <AppShell>
       <div className="space-y-6">
@@ -42,6 +51,12 @@ export default function DashboardPage() {
           </div>
           <Button href="/dashboard" variant="secondary"><Bot size={17} /> Ask the AI tutor</Button>
         </div>
+
+        {loginReward > 0 && (
+          <p role="status" className="flex items-center gap-2 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200">
+            <Zap size={16} aria-hidden /> +{loginReward} XP for showing up today. Come back tomorrow to keep the streak alive.
+          </p>
+        )}
 
         {error && <p role="alert" className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200">{error}</p>}
 
@@ -75,15 +90,7 @@ export default function DashboardPage() {
 
             <div className="grid gap-6 lg:grid-cols-3">
               <div className="space-y-6 lg:col-span-2">
-                <Card>
-                  <h2 className="font-bold">Daily missions</h2>
-                  <ul className="mt-4 space-y-3">{data.dailyMissions.map((m) => (
-                    <li key={m.id} className="flex items-center justify-between gap-3 rounded-xl bg-mist-50 px-4 py-3 dark:bg-ink-800">
-                      <span className="text-sm font-medium">{m.title}</span>
-                      <span className="flex items-center gap-2"><Badge tone={m.done ? "green" : "amber"}>{m.done ? "Done" : `+${m.xpReward} XP`}</Badge></span>
-                    </li>
-                  ))}</ul>
-                </Card>
+                <DailyTasks />
                 <Card>
                   <div className="flex items-center justify-between"><h2 className="font-bold">Recommended lessons</h2><Button href="/learn" variant="ghost">Browse all</Button></div>
                   <ul className="mt-4 space-y-3">{data.recommendedLessons.map((l) => (

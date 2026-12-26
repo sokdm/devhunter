@@ -90,3 +90,27 @@ export async function myCompetitionPoints(userId: string) {
   ]);
   return { weekly: weekly[0]?.total ?? 0, monthly: monthly[0]?.total ?? 0, weekKey: weekKeyFor(now), monthKey: monthKeyFor(now) };
 }
+
+/**
+ * Daily login reward. Exactly one claim per local day thanks to the dedupe key,
+ * so a refresh loop can never farm it.
+ */
+export async function dailyLoginReward(userId: string, timeZone = "UTC") {
+  const dayKey = localDayKeyFor(new Date(), timeZone);
+  const awarded = await awardXp(userId, { source: "daily_login", sourceRef: `daily:${dayKey}` });
+  return { dayKey, xpAwarded: awarded };
+}
+
+/**
+ * Small XP for studying with the AI tutor. Capped per day by the XP rule so a
+ * student cannot grind the tutor for unlimited levels.
+ */
+export async function tutorChatReward(userId: string, messageId: string) {
+  return awardXp(userId, { source: "tutor_chat", sourceRef: `tutor:${messageId}` });
+}
+
+function localDayKeyFor(date: Date, timeZone: string) {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date);
+  const value = (type: string) => parts.find((part) => part.type === type)?.value ?? "01";
+  return `${value("year")}-${value("month")}-${value("day")}`;
+}

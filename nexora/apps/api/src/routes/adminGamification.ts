@@ -13,6 +13,8 @@ import * as prizes from "../services/prizeService.js";
 import * as announcements from "../services/announcementService.js";
 import * as weeklyReset from "../services/weeklyResetService.js";
 import { audit } from "../services/moderationService.js";
+import { Competition } from "../models/Competition.js";
+import { slugify } from "@nexora/shared";
 import { Types } from "mongoose";
 import { z } from "zod";
 
@@ -151,6 +153,62 @@ router.post("/announcements/:id/send", requirePermission("announcement:manage"),
     const result = await announcements.sendAnnouncement(req.params.id);
     await audit(new Types.ObjectId(req.user!.id), "announcement.send", "announcement", req.params.id);
     send(res, result);
+  } catch (e) { next(e); }
+});
+
+/**
+ * Events an administrator can publish without touching the database: weekly
+ * competitions (which feed the catalogue and the dashboard) and tournaments.
+ */
+const eventCreateSchema = z.object({
+  title: z.string().trim().min(3).max(140),
+  subject: z.string().trim().min(2).max(40),
+  description: z.string().trim().max(1000).optional(),
+  format: z.string().trim().max(120).optional(),
+  prizeDescription: z.string().trim().max(300).optional(),
+  startsAt: z.string().datetime({ offset: true }).or(z.string().min(10)),
+  durationMinutes: z.coerce.number().int().min(5).max(60 * 24 * 14).default(60),
+});
+
+router.get("/events", requirePermission("competition:manage"), async (_req: Request, res, next) => {
+  try {
+    const competitions = await Competition.find().sort({ startsAt: -1 }).limit(50).lean();
+    return send(res, {
+      competitions: competitions.map((c) => ({ ...c, id: String(c._id), startsAt: c.startsAt, endsAt: c.endsAt })),
+    });
+  } catch (e) { next(e); }
+});
+
+router.post("/events", requirePermission("competition:manage"), validateBody(eventCreateSchema), async (req: Request, res, next) => {
+  try {
+    const body = req.body as z.infer<typeof eventCreateSchema>;
+    const startsAt = new Date(body.startsAt);
+    if (Number.isNaN(startsAt.getTime())) throw Object.assign(new Error("The start date could not be read."), { status: 400 });
+    const endsAt = new Date(startsAt.getTime() + body.durationMinutes * 60_000);
+    const base = slugify(body.title) || "event";
+    let slug = base;
+    for (let suffix = 2; await Competition.exists({ slug }); suffix += 1) slug = `${base}-${suffix}`;
+    const competition = await Competition.create({
+      slug,
+      title: body.title,
+      description: body.description,
+      subject: body.subject,
+      format: body.format ?? "Timed quiz · global leaderboard",
+      prizeDescription: body.prizeDescription,
+      startsAt,
+      endsAt,
+      status: startsAt.getTime() > Date.now() ? "upcoming" : "live",
+    });
+    await audit(new Types.ObjectId(req.user!.id), "event.create", "competition", String(competition._id), { title: body.title });
+    return send(res, { id: String(competition._id), title: competition.title, slug: competition.slug, startsAt: competition.startsAt, endsAt: competition.endsAt, status: competition.status }, 201);
+  } catch (e) { next(e); }
+});
+
+router.patch("/events/:id", requirePermission("competition:manage"), validateBody(z.object({ status: z.enum(["upcoming", "live", "ended"]) })), async (req: Request, res, next) => {
+  try {
+    const competition = await Competition.findByIdAndUpdate(req.params.id, { $set: { status: req.body.status } }, { new: true });
+    if (!competition) throw Object.assign(new Error("Event not found"), { status: 404 });
+    return send(res, { id: String(competition._id), status: competition.status });
   } catch (e) { next(e); }
 });
 

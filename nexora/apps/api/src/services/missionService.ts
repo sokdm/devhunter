@@ -1,4 +1,5 @@
 import { User } from "../models/User.js";
+import { TutorMessage } from "../models/Tutor.js";
 import { LearningEvent } from "../models/Progress.js";
 import { XpTransaction } from "../models/Gamification.js";
 import { localDayKey } from "@nexora/shared";
@@ -26,10 +27,12 @@ export async function dailyMissions(userId: string): Promise<{ dayKey: string; m
   const timeZone = user?.timeZone ?? "UTC";
   const dayKey = localDayKey(new Date(), timeZone);
   const { start, end } = localDayBounds(dayKey, timeZone);
-  const [lessons, quizzes, exams] = await Promise.all([
+  const [lessons, quizzes, exams, tutorAsks, loggedIn] = await Promise.all([
     LearningEvent.countDocuments({ user: userId, type: "lesson_completed", createdAt: { $gte: start, $lt: end } }),
     LearningEvent.countDocuments({ user: userId, type: "quiz_attempted", createdAt: { $gte: start, $lt: end } }),
     LearningEvent.countDocuments({ user: userId, type: "exam_attempted", createdAt: { $gte: start, $lt: end } }),
+    TutorMessage.countDocuments({ user: userId, role: "user", createdAt: { $gte: start, $lt: end } }),
+    XpTransaction.countDocuments({ user: userId, source: "daily_login", sourceRef: `daily:${dayKey}` }),
   ]);
   const claimed = new Set(
     (await XpTransaction.find({ user: userId, source: "mission", sourceRef: { $regex: `^mission:${dayKey}:` } }).select("sourceRef").lean())
@@ -45,6 +48,8 @@ export async function dailyMissions(userId: string): Promise<{ dayKey: string; m
       mk("lesson_1", "Learn something new", "Complete 1 lesson today.", 15, lessons, 1),
       mk("quiz_1", "Test yourself", "Submit 1 quiz attempt today.", 15, quizzes, 1),
       mk("exam_1", "Exam practice", "Attempt an examination today.", 20, exams, 1),
+      mk("tutor_1", "Study with Tessa", "Ask the AI tutor 3 questions today.", 15, tutorAsks, 3),
+      mk("login_1", "Show up", "Open Nexora and keep your streak alive.", 5, loggedIn, 1),
     ],
   };
 }
