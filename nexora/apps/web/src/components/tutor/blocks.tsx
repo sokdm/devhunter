@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
+  BadgeCheck,
   BookOpenCheck,
   Check,
   ChevronDown,
@@ -455,6 +456,127 @@ function IllustrationFallback({ alt, description }: { alt: string; description?:
       <p className="mt-2 text-center text-xs font-semibold uppercase tracking-wide text-ink-700/60 dark:text-mist-200/70">Illustration</p>
       <p className="mt-1 text-center text-sm text-ink-800 dark:text-mist-100">{alt}</p>
       {description && <p className="mt-1 text-center text-xs text-ink-700/70 dark:text-mist-200/80">{description}</p>}
+    </div>
+  );
+}
+
+/* ---------------------------------------- classification / parts blocks */
+
+const BADGE_TONES: Record<string, { chip: string; dot: string }> = {
+  info: { chip: "border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-200", dot: "bg-blue-500" },
+  success: { chip: "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200", dot: "bg-emerald-500" },
+  warning: { chip: "border-red-200 bg-red-50 text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200", dot: "bg-red-500" },
+  tip: { chip: "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200", dot: "bg-amber-500" },
+  advanced: { chip: "border-violet-200 bg-violet-50 text-violet-800 dark:border-violet-900/60 dark:bg-violet-950/40 dark:text-violet-200", dot: "bg-violet-500" },
+  neutral: { chip: "border-mist-200 bg-mist-50 text-ink-800 dark:border-ink-700 dark:bg-ink-800 dark:text-mist-200", dot: "bg-slate-400" },
+};
+
+const CYCLING_TONES = ["info", "success", "warning", "tip", "advanced", "neutral"] as const;
+
+/** Colour-coded label strip — the STRIDE-style row. */
+export function BadgeListBlock({ block }: { block: ClientBlockOf<"badge_list"> }) {
+  return (
+    <div className={cardBase}>
+      {block.title && <p className="font-semibold text-ink-900 dark:text-white">{block.title}</p>}
+      <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+        {block.badges.map((badge, index) => {
+          const tone = BADGE_TONES[badge.tone ?? CYCLING_TONES[index % CYCLING_TONES.length]] ?? BADGE_TONES.neutral;
+          return (
+            <li key={`${badge.label}-${index}`} className={`flex items-start gap-2 rounded-xl border px-3 py-2 ${tone.chip}`}>
+              <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${tone.dot}`} aria-hidden />
+              <span className="min-w-0">
+                <span className="flex items-center gap-1 text-sm font-bold"><BadgeCheck size={13} aria-hidden /> {badge.label}</span>
+                {badge.detail && <span className="mt-0.5 block text-xs opacity-90">{badge.detail}</span>}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {block.caption && <p className="mt-3 text-xs text-ink-700/70 dark:text-mist-200/70">{block.caption}</p>}
+    </div>
+  );
+}
+
+/** Numbered, colour-coded parts list. */
+export function ComponentListBlock({ block }: { block: ClientBlockOf<"component_list"> }) {
+  return (
+    <div className={cardBase}>
+      {block.title && <p className="font-semibold text-ink-900 dark:text-white">{block.title}</p>}
+      <ol className="mt-3 space-y-2">
+        {block.items.map((item, index) => {
+          const tone = BADGE_TONES[item.tone ?? CYCLING_TONES[index % CYCLING_TONES.length]] ?? BADGE_TONES.neutral;
+          return (
+            <li key={`${item.name}-${index}`} className="flex items-start gap-3 rounded-xl border border-mist-100 bg-mist-50/60 px-3 py-2 dark:border-ink-800 dark:bg-ink-800/60">
+              <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full border text-xs font-extrabold ${tone.chip}`} aria-hidden>{index + 1}</span>
+              <span className="min-w-0">
+                <span className="block text-sm font-bold text-ink-900 dark:text-white">{item.name}</span>
+                {item.detail && <span className="mt-0.5 block text-xs text-ink-700/80 dark:text-mist-200/80">{item.detail}</span>}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      {block.caption && <p className="mt-3 text-xs text-ink-700/70 dark:text-mist-200/70">{block.caption}</p>}
+    </div>
+  );
+}
+
+/** One-at-a-time interactive stepper (2-5 steps). */
+export function StepperBlock({ block, interaction }: { block: ClientBlockOf<"stepper">; interaction?: BlockInteraction }) {
+  const [active, setActive] = useState(0);
+  const total = block.steps.length;
+  const step = block.steps[active];
+  const progress = Math.round(((active + 1) / total) * 100);
+  const go = (next: number) => {
+    const clamped = Math.max(0, Math.min(total - 1, next));
+    setActive(clamped);
+    if (clamped === total - 1) interaction?.onComplete?.(interaction.index ?? -1);
+  };
+  return (
+    <div className={cardBase}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="font-semibold text-ink-900 dark:text-white">{block.title}</p>
+        <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-bold text-brand-700 dark:bg-brand-900/50 dark:text-brand-200">
+          Step {active + 1} / {total}
+        </span>
+      </div>
+      <div className="mt-2.5 flex items-center gap-1" role="tablist" aria-label={`${block.title} steps`}>
+        {block.steps.map((entry, index) => (
+          <button
+            key={entry.title}
+            role="tab"
+            aria-selected={index === active}
+            onClick={() => go(index)}
+            className={`flex-1 truncate rounded-full px-2 py-1.5 text-[11px] font-semibold transition ${
+              index === active
+                ? "bg-brand-600 text-white"
+                : index < active
+                  ? "bg-brand-50 text-brand-700 dark:bg-brand-950/60 dark:text-brand-200"
+                  : "bg-mist-100 text-ink-700/70 dark:bg-ink-800 dark:text-mist-200/70"
+            }`}
+          >
+            {index + 1}. {entry.title}
+          </button>
+        ))}
+      </div>
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-mist-100 dark:bg-ink-800" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
+        <div className="h-full rounded-full bg-gradient-to-r from-brand-500 to-violet-500 transition-all duration-300" style={{ width: `${progress}%` }} />
+      </div>
+      <div className="mt-3 rounded-xl bg-mist-50 p-3.5 dark:bg-ink-800" aria-live="polite">
+        <p className="text-sm font-bold text-ink-900 dark:text-white">{step.title}</p>
+        <div className="mt-1 text-[0.9375rem]"><RichText>{step.detail}</RichText></div>
+      </div>
+      <div className="mt-3 flex justify-between gap-2">
+        <button type="button" onClick={() => go(active - 1)} disabled={active === 0}
+          className="inline-flex items-center gap-1 rounded-full border border-mist-200 px-3 py-1.5 text-sm font-semibold text-ink-700 transition hover:bg-mist-50 disabled:opacity-40 dark:border-ink-700 dark:text-mist-200 dark:hover:bg-ink-800">
+          <ChevronLeft size={15} aria-hidden /> Back
+        </button>
+        <button type="button" onClick={() => go(active + 1)} disabled={active === total - 1}
+          className="inline-flex items-center gap-1 rounded-full bg-brand-600 px-3.5 py-1.5 text-sm font-semibold text-white transition hover:bg-brand-500 disabled:opacity-40">
+          Next <ArrowRight size={15} aria-hidden />
+        </button>
+      </div>
+      {block.caption && <p className="mt-3 text-xs text-ink-700/70 dark:text-mist-200/70">{block.caption}</p>}
     </div>
   );
 }

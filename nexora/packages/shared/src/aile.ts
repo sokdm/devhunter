@@ -38,6 +38,9 @@ export const AILE_BLOCK_TYPES = [
   "diagram",
   "chart",
   "comparison",
+  "badge_list",
+  "component_list",
+  "stepper",
   "steps",
   "accordion",
   "tabs",
@@ -428,6 +431,50 @@ const summaryBlock = z.object({
   points: z.array(body(500)).min(1).max(8),
 });
 
+/* ------------------------------------------- classification / parts UI */
+
+/**
+ * A started, colour-coded row of short labels — the STRIDE-style strip used in
+ * the reference lessons ("Spoofing", "Tampering", ...). Every badge is a label
+ * plus one line of meaning, and each one carries a tone so the renderer can
+ * paint it consistently.
+ */
+const badgeItemSchema = z.object({
+  label: short(80),
+  detail: body(400).optional(),
+  tone: z.enum(TONE).optional(),
+});
+const badgeListBlock = z.object({
+  type: z.literal("badge_list"),
+  title: optionalShort(140),
+  badges: z.array(badgeItemSchema).min(1).max(10),
+  caption: body(600).optional(),
+});
+
+/**
+ * A numbered, colour-coded parts list ("1 Request queue · 2 Engine · ..."),
+ * used when a topic breaks into named components.
+ */
+const componentItemSchema = z.object({
+  name: short(80),
+  detail: body(500).optional(),
+  tone: z.enum(TONE).optional(),
+});
+const componentListBlock = z.object({
+  type: z.literal("component_list"),
+  title: optionalShort(140),
+  items: z.array(componentItemSchema).min(2).max(8),
+  caption: body(600).optional(),
+});
+
+/** A walkthrough stepper: 2-5 short steps with a live one-at-a-time view. */
+const stepperBlock = z.object({
+  type: z.literal("stepper"),
+  title: short(140),
+  steps: z.array(z.object({ title: short(120), detail: body(800) })).min(2).max(5),
+  caption: body(600).optional(),
+});
+
 const tabLeafUnion = z.union([
   paragraphBlock,
   textBlock,
@@ -455,6 +502,9 @@ export const aileBlockSchema = z.union([
   diagramBlock,
   chartBlock,
   comparisonBlock,
+  badgeListBlock,
+  componentListBlock,
+  stepperBlock,
   stepsBlock,
   accordionBlock,
   tabsBlock,
@@ -476,6 +526,9 @@ export type AileInteractiveDiagramBlock = z.infer<typeof interactiveDiagramBlock
 export type AileTabsBlock = z.infer<typeof tabsBlock>;
 export type AileAccordionBlock = z.infer<typeof accordionBlock>;
 export type AileFlashcardsBlock = z.infer<typeof flashcardsBlock>;
+export type AileBadgeListBlock = z.infer<typeof badgeListBlock>;
+export type AileComponentListBlock = z.infer<typeof componentListBlock>;
+export type AileStepperBlock = z.infer<typeof stepperBlock>;
 
 /* --------------------------------------------------------------- lesson */
 
@@ -610,6 +663,18 @@ export function lessonToPlainText(spec: Pick<AileLessonSpec, "title" | "intro" |
         if (block.title) parts.push(block.title);
         parts.push(...block.cards.map((card) => `${card.front} — ${card.back}`));
         break;
+      case "badge_list":
+        if (block.title) parts.push(block.title);
+        parts.push(...block.badges.map((badge) => `${badge.label}${badge.detail ? `: ${badge.detail}` : ""}`));
+        break;
+      case "component_list":
+        if (block.title) parts.push(block.title);
+        parts.push(...block.items.map((item, index) => `${index + 1}. ${item.name}${item.detail ? ` — ${item.detail}` : ""}`));
+        break;
+      case "stepper":
+        parts.push(block.title);
+        parts.push(...block.steps.map((step) => `${step.title}${step.detail ? ` — ${step.detail}` : ""}`));
+        break;
       case "summary":
         if (block.title) parts.push(block.title);
         parts.push(...block.points);
@@ -743,9 +808,22 @@ export function readableTextFromReply(raw: string): string {
             push(typeof block.latex === "string" ? `$$${block.latex}$$` : "");
             break;
           case "steps":
+          case "stepper":
             push(block.title);
             for (const step of Array.isArray(block.steps) ? (block.steps as Record<string, unknown>[]) : []) {
-              push(`${String(step.title ?? "")}: ${String(step.body ?? "")}`);
+              push(`${String(step.title ?? "")}: ${String(step.body ?? step.detail ?? "")}`);
+            }
+            break;
+          case "badge_list":
+            push(block.title);
+            for (const badge of Array.isArray(block.badges) ? (block.badges as Record<string, unknown>[]) : []) {
+              push(`${String(badge.label ?? "")}${badge.detail ? ` — ${String(badge.detail)}` : ""}`);
+            }
+            break;
+          case "component_list":
+            push(block.title);
+            for (const item of Array.isArray(block.items) ? (block.items as Record<string, unknown>[]) : []) {
+              push(`${String(item.name ?? "")}${item.detail ? ` — ${String(item.detail)}` : ""}`);
             }
             break;
           default: {

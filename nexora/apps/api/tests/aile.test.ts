@@ -398,6 +398,29 @@ describe("lesson JSON recovery", () => {
     expect(quiz?.questions[1]).toMatchObject({ type: "true_false", answer: true });
   });
 
+  it("accepts classification, parts and stepper blocks and keeps them in the plain text", () => {
+    const reply = JSON.stringify({
+      schemaVersion: 1,
+      title: "Threat modelling",
+      blocks: [
+        { type: "badge_list", title: "STRIDE", badges: [{ label: "Spoofing", detail: "Pretending to be another user", tone: "warning" }, { label: "Tampering", detail: "Changing data" }] },
+        { type: "component_list", title: "Engine parts", items: [{ name: "Piston", detail: "Moves up and down" }, { name: "Spark plug", detail: "Ignites fuel" }] },
+        { type: "stepper", title: "One cycle", steps: [{ title: "Intake", detail: "Air enters" }, { title: "Power", detail: "It ignites" }] },
+      ],
+    });
+    const parsed = parseLessonSpec(reply);
+    expect(parsed.ok).toBe(true);
+    const types = parsed.lesson?.blocks.map((block) => block.type) ?? [];
+    expect(types).toEqual(["badge_list", "component_list", "stepper"]);
+    const text = parsed.lesson?.plainText ?? "";
+    expect(text).toContain("Spoofing");
+    expect(text).toContain("1. Piston");
+    expect(text).toContain("Intake");
+    // The blocks are offered to the model on every plan.
+    expect(allowedBlockTypes("free")).toEqual(expect.arrayContaining(["badge_list", "component_list", "stepper"]));
+    expect(buildLessonSystemPrompt({ mode: "general", level: "standard", plan: "pro" })).toContain("component_list");
+  });
+
   it("never shows raw JSON when a reply cannot be structured", () => {
     const broken = '{"schemaVersion":1,"title":"Broken","blocks":[{"type":"paragraph","text":"Plants make food."},{"type":"nonsense"}]';
     const parsed = parseLessonSpec(broken);

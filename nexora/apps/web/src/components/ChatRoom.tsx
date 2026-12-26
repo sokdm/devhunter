@@ -51,6 +51,7 @@ export default function ChatRoom({ scopeType, scopeId, title, subtitle }: Props)
   const [recording, setRecording] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [meId, setMeId] = useState("");
+  const [onlineNow, setOnlineNow] = useState<number | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -76,6 +77,10 @@ export default function ChatRoom({ scopeType, scopeId, title, subtitle }: Props)
     void load();
     (scopeType === "channel" ? communityApi.pinnedChannel(scopeId) : communityApi.pinnedGroup(scopeId)).then(setPinned).catch(() => {});
     fetch(`${CLIENT_API_BASE}/auth/me`, { credentials: "include" }).then((r) => r.json()).then((j) => setMeId(j.data?.user?.id ?? "")).catch(() => {});
+    const loadPresence = () => communityApi.overview().then((value) => setOnlineNow(value.onlineNow)).catch(() => {});
+    void loadPresence();
+    const presenceTimer = window.setInterval(loadPresence, 60_000);
+    return () => window.clearInterval(presenceTimer);
   }, [scopeType, scopeId, load]);
 
   useEffect(() => {
@@ -122,12 +127,24 @@ export default function ChatRoom({ scopeType, scopeId, title, subtitle }: Props)
     }
   }, [append, replyTo?.id, scopeId, scopeType]);
 
+  const pollForAi = useCallback(() => {
+    let tries = 0;
+    const tick = () => {
+      if (tries >= 4) return;
+      tries += 1;
+      void load();
+      window.setTimeout(tick, 4000);
+    };
+    window.setTimeout(tick, 3000);
+  }, [load]);
+
   const send = async () => {
     const text = draft.trim();
     if (!text || sending) return;
     setDraft("");
     const ok = await deliver({ content: text, kind: "text" });
-    if (!ok) setDraft(text);
+    if (!ok) { setDraft(text); return; }
+    if (/(^|[^\w])@(ai|tessa|nexora)\b/i.test(text)) pollForAi();
   };
 
   const createPoll = async () => {
@@ -233,6 +250,11 @@ export default function ChatRoom({ scopeType, scopeId, title, subtitle }: Props)
           <p className="truncate text-sm font-bold text-ink-900 dark:text-white">{title}</p>
           {subtitle ? <p className="truncate text-[11px] text-ink-700/70 dark:text-mist-200">{subtitle}</p> : null}
         </div>
+        {onlineNow !== null && (
+          <span className="hidden shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:ring-emerald-900 sm:inline-flex">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden /> {onlineNow} online
+          </span>
+        )}
         {pinned.length > 0 && (
           <button
             type="button"
@@ -398,6 +420,14 @@ export default function ChatRoom({ scopeType, scopeId, title, subtitle }: Props)
             onChange={(event) => { const file = event.target.files?.[0]; if (file) void handleImage(file); event.target.value = ""; }}
           />
           <button onClick={() => setShowStickers((value) => !value)} aria-label="Send a sticker" className="rounded-full p-2 text-ink-700 transition hover:bg-mist-100 dark:text-mist-200 dark:hover:bg-ink-800"><Smile size={19} /></button>
+          <button
+            onClick={() => setDraft((value) => (value.startsWith("@AI ") ? value : `@AI ${value}`))}
+            aria-label="Tag Nexora AI in your message"
+            title="Ask Nexora AI in this room"
+            className="rounded-full bg-sky-50 px-2 py-1.5 text-[11px] font-bold text-sky-700 transition hover:bg-sky-100 dark:bg-sky-950/60 dark:text-sky-300"
+          >
+            @AI
+          </button>
           <button onClick={() => setShowPollForm((value) => !value)} aria-label="Create a poll" className="rounded-full p-2 text-ink-700 transition hover:bg-mist-100 dark:text-mist-200 dark:hover:bg-ink-800"><Vote size={18} /></button>
           <label htmlFor="chat-composer" className="sr-only">Message</label>
           <textarea
@@ -430,7 +460,7 @@ export default function ChatRoom({ scopeType, scopeId, title, subtitle }: Props)
           </button>
         </div>
         <p className="mt-1 hidden px-1 text-[10px] text-ink-700/50 dark:text-mist-200/50 sm:block">
-          Enter sends · Shift+Enter adds a line · messages are moderated and saved.
+          Enter sends · Shift+Enter adds a line · tag <strong>@AI</strong> for a quick answer from the verified Nexora AI account.
         </p>
       </footer>
     </section>

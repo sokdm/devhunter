@@ -105,10 +105,14 @@ npm run seed -w @nexora/api     # optional catalog + admin seed
 
 | Endpoint | Description |
 |---|---|
+| GET /community/overview | Public community dashboard: online now, members, messages today, latest Nexora AI announcements |
 | GET/POST /community/channels, PATCH /community/channels/:id | List, create, edit channels (moderators only for writes) |
 | POST /community/channels/:id/moderators, DELETE .../:username | Channel moderator management |
-| GET/POST /community/channels/:id/messages, /pinned, /poll | Channel history, pinned, polls |
+| GET/POST /community/channels/:id/messages, /pinned, /poll | Channel history, pinned, polls. Message `kind` is `text \| resource \| image \| voice \| sticker \| poll`; media kinds require a `resource` attachment. Tagging `@AI` in a message posts an answer from the verified Nexora AI account. |
 | POST /community/channels/:id/messages/:messageId/react, /poll, /pin | Reactions, poll votes, pinning |
+| PATCH /admin/users/:id/verify | Grant or remove the blue verified-student badge (audited) |
+| GET /admin/community/channels, /admin/community/messages | Admin community console: channel list and recent messages |
+| POST /admin/community/broadcast | Publish a channel message/pin as the verified Nexora AI account |
 | GET/POST /community/groups/:id/messages, /poll, /pinned | Group chat history and posts |
 | GET/POST /friends, /friends/requests, DELETE /friends/:identifier | Friend lifecycle |
 | GET /friends/:identifier/mutual | Mutual friends (privacy-gated) |
