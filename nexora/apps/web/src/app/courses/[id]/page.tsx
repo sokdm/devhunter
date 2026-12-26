@@ -6,13 +6,14 @@ import { AppShell } from "@/components/layout";
 import { Badge, Card, EmptyState, ProgressBar, Skeleton } from "@/components/ui";
 import { CheckCircle2, Lock, PlayCircle } from "lucide-react";
 import { learningApi, type LessonDoc } from "@/lib/learning";
+import { describeRequestFailure } from "@/lib/api";
 
 export default function CoursePathPage() {
   const { id } = useParams<{ id: string }>();
   const [data, setData] = useState<{ course: { id: string; title: string; subject: string; description?: string }; lessons: LessonDoc[]; progressPercent: number; nextLesson: { id: string; title: string } | null } | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
-    learningApi.path(id).then(setData).catch(() => setError("Sign in to view your learning path, or check that the API is running."));
+    learningApi.path(id).then(setData).catch((requestError) => setError(describeRequestFailure(requestError, "We could not load this learning path.")));
   }, [id]);
   if (error) return <AppShell><p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-200">{error}</p></AppShell>;
   if (!data) return <AppShell><Skeleton className="h-64" /></AppShell>;

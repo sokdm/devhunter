@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { BarChart3, Bell, BookOpen, Bot, ClipboardList, Globe2, Home, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Sparkles, Trophy, Users, UserRound, X, GraduationCap, Zap, Flame } from "lucide-react";
 import { ThemeToggle } from "./ThemeProvider";
 import { SearchBar } from "./ui";
@@ -217,6 +217,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [unread, setUnread] = useState(0);
   const [collapsed, setCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const navRef = useRef<HTMLElement | null>(null);
+  // Full-height chat routes manage their own scroll area on mobile.
+  const isChatRoute = pathname === "/tutor";
 
   useEffect(() => {
     try { setCollapsed(window.localStorage.getItem("nexora-sidebar-collapsed") === "true"); } catch { /* ignore */ }
@@ -226,6 +229,16 @@ export function AppShell({ children }: { children: ReactNode }) {
     api.get<{ count: number }>("/notifications/unread-count").then((r) => setUnread(r.count)).catch(() => {});
   }, []);
   useEffect(() => { setDrawerOpen(false); }, [pathname]);
+
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const apply = () => document.documentElement.style.setProperty("--app-nav", `${Math.round(nav.getBoundingClientRect().height)}px`);
+    apply();
+    const observer = new ResizeObserver(apply);
+    observer.observe(nav);
+    return () => observer.disconnect();
+  }, []);
 
   function toggleCollapsed() {
     setCollapsed((prev) => {
@@ -270,9 +283,13 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       )}
 
-      <div className={`transition-all duration-300 ${collapsed ? "md:pl-20" : "md:pl-72"}`}>
+      <div
+        className={`transition-all duration-300 ${collapsed ? "md:pl-20" : "md:pl-72"} ${
+          isChatRoute ? "flex h-[100dvh] flex-col overflow-hidden md:block md:h-auto md:overflow-visible" : ""
+        }`}
+      >
         {/* Topbar */}
-        <header className="sticky top-0 z-30 border-b border-mist-200/70 bg-white/85 backdrop-blur dark:border-ink-700/70 dark:bg-ink-950/85">
+        <header className={`sticky top-0 z-30 border-b border-mist-200/70 bg-white/85 backdrop-blur dark:border-ink-700/70 dark:bg-ink-950/85 ${isChatRoute ? "shrink-0" : ""}`}>
           <div className="flex items-center gap-2 px-4 py-3 sm:px-6">
             <button onClick={() => setDrawerOpen(true)} aria-label="Open menu" className="rounded-full p-2 hover:bg-mist-100 dark:hover:bg-ink-800 md:hidden">
               <Menu size={20} />
@@ -295,11 +312,19 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           </div>
         </header>
-        <main className="mx-auto max-w-7xl px-4 py-6 pb-28 sm:px-6 md:pb-10">{children}</main>
+        <main
+          className={
+            isChatRoute
+              ? "min-h-0 flex-1 overflow-hidden px-0 py-0 pb-[var(--app-nav)] md:mx-auto md:max-w-7xl md:overflow-visible md:px-6 md:py-6 md:pb-10"
+              : "mx-auto max-w-7xl px-4 py-6 pb-28 sm:px-6 md:pb-10"
+          }
+        >
+          {children}
+        </main>
       </div>
 
       {/* Mobile bottom navigation — centre AI Tutor raised */}
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-mist-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur dark:border-ink-700 dark:bg-ink-950/95 md:hidden" aria-label="App mobile">
+      <nav ref={navRef} className="fixed inset-x-0 bottom-0 z-40 border-t border-mist-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur dark:border-ink-700 dark:bg-ink-950/95 md:hidden" aria-label="App mobile">
         <div className="relative grid grid-cols-5">
           {[
             { href: "/dashboard", label: "Home", icon: Home },

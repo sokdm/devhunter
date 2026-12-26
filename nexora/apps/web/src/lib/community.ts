@@ -1,3 +1,4 @@
+import { CLIENT_API_BASE } from "./api-base";
 import { io, type Socket } from "socket.io-client";
 import { api } from "./api";
 
@@ -104,8 +105,7 @@ export const communityApi = {
 };
 
 async function fetchJson<T>(path: string, method: string): Promise<T> {
-  const base = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api/v1";
-  const res = await fetch(`${base}${path}`, { method, credentials: "include", headers: { "Content-Type": "application/json" } });
+  const res = await fetch(`${CLIENT_API_BASE}${path}`, { method, credentials: "include", headers: { "Content-Type": "application/json" } });
   const json = await res.json().catch(() => ({}));
   if (!res.ok || json.success === false) throw new Error(json.error?.message ?? `Request failed (${res.status})`);
   return json.data as T;
@@ -114,7 +114,16 @@ async function fetchJson<T>(path: string, method: string): Promise<T> {
 let socket: Socket | null = null;
 export function getCommunitySocket(): Socket {
   if (socket) return socket;
-  const base = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api/v1").replace(/\/api\/v1\/?$/, "");
+  // WebSockets cannot pass through the Next route-handler proxy, so the socket
+  // endpoint comes from the public env (baked at build time). When it is not
+  // set, the socket connects to this origin — correct if the API is served on
+  // the same host; otherwise set NEXT_PUBLIC_SOCKET_URL.
+  const socketEnv = process.env.NEXT_PUBLIC_SOCKET_URL ?? process.env.NEXT_PUBLIC_API_URL;
+  const base = socketEnv
+    ? socketEnv.trim().replace(/\/api\/v1\/?$/, "")
+    : typeof window !== "undefined"
+      ? window.location.origin
+      : "";
   socket = io(base, { withCredentials: true, transports: ["websocket", "polling"], reconnection: true });
   return socket;
 }

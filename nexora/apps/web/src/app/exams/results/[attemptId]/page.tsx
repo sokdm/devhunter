@@ -1,9 +1,10 @@
 "use client";
 import { useEffect, useState } from "react";
+import { CLIENT_API_BASE } from "@/lib/api-base";
 import { useParams } from "next/navigation";
 import { AppShell } from "@/components/layout";
 import { Badge, Card, Skeleton } from "@/components/ui";
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api/v1";
+const API_URL = CLIENT_API_BASE;
 export default function ExamResultsPage() {
   const { attemptId } = useParams<{ attemptId: string }>();
   const [data, setData] = useState<{ percentage: number; score: number; maxScore: number; passed: boolean; manuallyMarked: boolean; status: string } | null>(null);

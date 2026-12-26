@@ -1,9 +1,10 @@
 "use client";
 import { useEffect, useState } from "react";
+import { CLIENT_API_BASE } from "@/lib/api-base";
 import { AppShell } from "@/components/layout";
 import { Button, Card, EmptyState } from "@/components/ui";
 import { learningApi } from "@/lib/learning";
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api/v1";
+const API_URL = CLIENT_API_BASE;
 
 interface Notif { id: string; type: string; title: string; body: string; read: boolean; createdAt: string }
 const PREFS: { key: string; label: string }[] = [
