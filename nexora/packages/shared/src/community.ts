@@ -1,19 +1,18 @@
 import { z } from "zod";
 
-export const INITIAL_CHANNELS = [
-  { slug: "general", name: "General Discussion", description: "Welcome to Nexora. Introduce yourself and chat with students worldwide.", category: "general" },
-  { slug: "mathematics", name: "Mathematics", description: "Algebra, geometry, calculus and problem-solving help.", category: "academic" },
-  { slug: "science", name: "Science", description: "Physics, chemistry and biology discussions and experiments.", category: "academic" },
-  { slug: "technology", name: "Technology", description: "Gadgets, software, AI and the future of tech.", category: "technology" },
-  { slug: "programming", name: "Programming", description: "Code help, projects, languages and debugging.", category: "programming" },
-  { slug: "business", name: "Business", description: "Economics, startups and business skills.", category: "business" },
-  { slug: "entrepreneurship", name: "Entrepreneurship", description: "Ideas, pitching and building your first venture.", category: "entrepreneurship" },
-  { slug: "languages", name: "Languages", description: "Learn and practise languages together.", category: "languages" },
-  { slug: "international-students", name: "International Students", description: "For students studying abroad and cross-border study tips.", category: "general" },
-  { slug: "career", name: "Career Discussions", description: "Jobs, internships, portfolios and career paths.", category: "professional_skills" },
-  { slug: "debate-arena", name: "Debate Arena", description: "Respectful debate on ideas, science and society.", category: "general" },
-  { slug: "daily-questions", name: "Daily Questions", description: "One question a day — answer, explain and learn.", category: "general" },
-] as const;
+/**
+ * There is exactly one public channel. Every student is a member of it from the
+ * moment they sign up — it is the community. Students create their own groups
+ * (any name, public or private) for anything narrower than that.
+ */
+export const GLOBAL_CHANNEL = {
+  slug: "global-nexora",
+  name: "GLOBAL NEXORA",
+  description: "The community every Nexora student is in — announcements, questions and help from the team and from each other.",
+  category: "general",
+} as const;
+
+export const INITIAL_CHANNELS = [GLOBAL_CHANNEL] as const;
 
 export const GROUP_ROLES = ["owner", "moderator", "member"] as const;
 export type GroupRole = (typeof GROUP_ROLES)[number];
@@ -74,7 +73,7 @@ export const CHAT_MESSAGE_KINDS = ["text", "resource", "image", "voice", "sticke
 export const messageCreateSchema = z
   .object({
     content: z.string().trim().max(2000).optional(),
-    replyTo: z.string().regex(/^[a-f\\d]{24}$/i).optional(),
+    replyTo: z.string().regex(/^[a-f\d]{24}$/i).optional(),
     kind: z.enum(CHAT_MESSAGE_KINDS).default("text"),
     resource: z.object({ name: z.string().trim().min(1).max(200), url: z.string().url().max(500), kind: z.string().trim().min(1).max(40) }).optional(),
   })

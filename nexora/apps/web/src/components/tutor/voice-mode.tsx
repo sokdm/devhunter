@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchSpeech, streamChat, transcribeAudio } from "@/lib/tutor";
+import { browserSpeak, stopSpeech } from "@/lib/speech";
 import { Headphones, Loader2, Mic, MicOff, PhoneOff, Sparkles, Volume2 } from "lucide-react";
 
 type Phase = "connecting" | "listening" | "thinking" | "speaking" | "error";
@@ -93,6 +94,7 @@ export default function VoiceMode({ open, conversationId, settings, onConversati
   }, []);
 
   const stopAudio = useCallback(() => {
+    stopSpeech();
     const audio = audioRef.current;
     if (audio) {
       audio.pause();
@@ -194,10 +196,15 @@ export default function VoiceMode({ open, conversationId, settings, onConversati
         URL.revokeObjectURL(audio.src);
         startListeningRef.current();
       }
-    } catch (speechError) {
+    } catch {
       if (signal.aborted) return;
-      setError(speechError instanceof Error ? speechError.message : "Speech could not be played.");
-      startListeningRef.current();
+      // No server voice configured or the audio could not be fetched: use the
+      // browser's own speech engine so the conversation still works hand-free.
+      const spoken = browserSpeak(text, () => { if (!signal.aborted) startListeningRef.current(); });
+      if (!spoken) {
+        setError("This device could not play the tutor's voice.");
+        startListeningRef.current();
+      }
     }
   }, []);
 

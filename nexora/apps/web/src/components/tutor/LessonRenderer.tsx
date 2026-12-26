@@ -2,7 +2,7 @@
 
 import { Component, useState, type ErrorInfo, type ReactNode } from "react";
 import dynamic from "next/dynamic";
-import { AlertCircle, Bookmark, BookmarkCheck, Check, Clock, Copy, GraduationCap, Sparkles } from "lucide-react";
+import { AlertCircle, Bookmark, BookmarkCheck, Check, CheckCheck, Clock, Copy, GraduationCap, ListChecks, Sparkles, X } from "lucide-react";
 import type { ClientBlock, ClientLesson, QuizGrade } from "@nexora/shared";
 import { tutorApi, type QuizSubmissionResponse } from "@/lib/tutor";
 import {
@@ -124,7 +124,10 @@ function CopyButton({ text }: { text: string }) {
 
 /** Renders a validated lesson document. Unknown or failed blocks degrade safely. */
 export function LessonView({ lesson, lessonId, onFollowUp, onQuizGraded, onBookmark, bookmarked, quizSubmitOverride, showHeader = true }: LessonViewProps) {
-  const hasQuiz = lesson.blocks.some((block) => block.type === "quiz");
+  const quizBlocks = lesson.blocks.filter((block): block is Extract<ClientBlock, { type: "quiz" }> => block.type === "quiz");
+  const hasQuiz = quizBlocks.length > 0;
+  const [practiceOpen, setPracticeOpen] = useState(false);
+  const quizQuestionCount = quizBlocks.reduce((total, block) => total + block.publicQuiz.questions.length, 0);
   return (
     <article className="space-y-3.5" aria-label={lesson.title}>
       {showHeader && (
@@ -193,12 +196,20 @@ export function LessonView({ lesson, lessonId, onFollowUp, onQuizGraded, onBookm
           {block.type === "stepper" ? <StepperBlock block={block} interaction={{ index }} /> : null}
           {block.type === "flashcards" ? <FlashcardsBlock block={block} /> : null}
           {block.type === "quiz" ? (
-            <QuizBlock
-              block={block}
-              lessonId={lessonId}
-              onSubmit={quizSubmitOverride ?? (lessonId ? (answers) => tutorApi.submitQuiz(lessonId, { quizTitle: block.publicQuiz.title, answers }) : undefined)}
-              onGraded={onQuizGraded}
-            />
+            <button
+              type="button"
+              onClick={() => setPracticeOpen(true)}
+              className="flex w-full items-center gap-3 rounded-2xl border border-brand-200 bg-gradient-to-br from-brand-50 to-white p-4 text-left transition hover:border-brand-300 hover:shadow-sm dark:border-brand-900/60 dark:from-brand-950/30 dark:to-ink-900"
+            >
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-600 text-white"><ListChecks size={18} aria-hidden /></span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-bold text-ink-900 dark:text-white">{block.publicQuiz.title ?? "Practice"}</span>
+                <span className="block text-xs text-ink-700/70 dark:text-mist-200">
+                  {block.publicQuiz.questions.length} question{block.publicQuiz.questions.length === 1 ? "" : "s"} · opens in the practice panel
+                </span>
+              </span>
+              <span className="shrink-0 rounded-full bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white">Practice</span>
+            </button>
           ) : null}
         </BlockBoundary>
       ))}
@@ -229,6 +240,32 @@ export function LessonView({ lesson, lessonId, onFollowUp, onQuizGraded, onBookm
               </button>
             )}
           </div>
+        </div>
+      )}
+
+      {practiceOpen && quizBlocks.length > 0 && (
+        <div className="fixed inset-0 z-[70] flex items-end justify-center bg-ink-950/60 sm:items-stretch sm:justify-end" role="dialog" aria-modal="true" aria-label="Practice panel">
+          <button type="button" className="absolute inset-0 cursor-default" aria-label="Close practice" onClick={() => setPracticeOpen(false)} />
+          <section className="relative flex h-[88dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-mist-50 shadow-2xl dark:bg-ink-950 sm:h-full sm:max-w-md sm:rounded-none">
+            <header className="flex shrink-0 items-center justify-between gap-2 border-b border-mist-200 bg-white px-4 py-3 dark:border-ink-700 dark:bg-ink-900">
+              <div>
+                <p className="flex items-center gap-1.5 text-sm font-bold text-ink-900 dark:text-white"><CheckCheck size={15} className="text-brand-600" aria-hidden /> Practice</p>
+                <p className="text-[11px] text-ink-700/60 dark:text-mist-200">{quizQuestionCount} question{quizQuestionCount === 1 ? "" : "s"} · answers are marked by the tutor</p>
+              </div>
+              <button type="button" onClick={() => setPracticeOpen(false)} aria-label="Close practice panel" className="rounded-full p-1.5 text-ink-700 hover:bg-mist-100 dark:text-mist-200 dark:hover:bg-ink-800"><X size={18} /></button>
+            </header>
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
+              {quizBlocks.map((block, index) => (
+                <QuizBlock
+                  key={`practice-${index}`}
+                  block={block}
+                  lessonId={lessonId}
+                  onSubmit={quizSubmitOverride ?? (lessonId ? (answers) => tutorApi.submitQuiz(lessonId, { quizTitle: block.publicQuiz.title, answers }) : undefined)}
+                  onGraded={onQuizGraded}
+                />
+              ))}
+            </div>
+          </section>
         </div>
       )}
     </article>

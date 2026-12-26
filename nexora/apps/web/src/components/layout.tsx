@@ -1,7 +1,10 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { BarChart3, Bell, BookOpen, Bot, ClipboardList, Globe2, Home, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Sparkles, Trophy, Users, UserRound, X, GraduationCap, Zap, Flame } from "lucide-react";
+import {
+  Bell, BookOpen, Bot, ClipboardList, Compass, Crown, Flame, Gift, GraduationCap, Home, LogOut, Medal, Menu,
+  Globe2, MessagesSquare, PanelLeftClose, PanelLeftOpen, ShieldCheck, Sparkles, Swords, Trophy, Trophy as TrophyIcon, UserRoundPlus, Users, UsersRound, X, Zap, CircleUserRound,
+} from "lucide-react";
 import { ThemeToggle } from "./ThemeProvider";
 import { SearchBar } from "./ui";
 import { usePathname } from "next/navigation";
@@ -100,22 +103,22 @@ const SIDEBAR_SECTIONS: { title: string; items: { href: string; label: string; i
       { href: "/dashboard", label: "Home", icon: Home },
       { href: "/learn", label: "Learn", icon: BookOpen },
       { href: "/rankings", label: "Rankings", icon: Trophy },
-      { href: "/community", label: "Community", icon: Users },
+      { href: "/community", label: "Community", icon: MessagesSquare },
     ],
   },
   {
     title: "Community",
     items: [
-      { href: "/community", label: "World chat", icon: Users },
-      { href: "/friends", label: "Friends", icon: Users },
-      { href: "/groups", label: "Groups", icon: Users },
-      { href: "/discover", label: "Discover", icon: Users },
-      { href: "/moderation", label: "Safety", icon: Users },
-      { href: "/leaderboard", label: "Leaderboards", icon: Trophy },
-      { href: "/leagues", label: "Leagues", icon: Trophy },
-      { href: "/tournaments", label: "Tournaments", icon: Trophy },
-      { href: "/battle", label: "Live battles", icon: Users },
-      { href: "/rewards", label: "Rewards", icon: Trophy },
+      { href: "/community", label: "GLOBAL NEXORA", icon: MessagesSquare },
+      { href: "/friends", label: "Friends", icon: UserRoundPlus },
+      { href: "/groups", label: "Groups", icon: UsersRound },
+      { href: "/discover", label: "Discover", icon: Compass },
+      { href: "/moderation", label: "Safety", icon: ShieldCheck },
+      { href: "/leaderboard", label: "Leaderboards", icon: Medal },
+      { href: "/leagues", label: "Leagues", icon: Crown },
+      { href: "/tournaments", label: "Tournaments", icon: Swords },
+      { href: "/battle", label: "Live battles", icon: Flame },
+      { href: "/rewards", label: "Rewards", icon: Gift },
     ],
   },
   {
@@ -124,7 +127,7 @@ const SIDEBAR_SECTIONS: { title: string; items: { href: string; label: string; i
       { href: "/quizzes", label: "Quizzes", icon: ClipboardList },
       { href: "/exams", label: "Examinations", icon: GraduationCap },
       { href: "/tutor", label: "AI Tutor", icon: Bot, badge: "AI" },
-      { href: "/analytics", label: "Analytics", icon: BarChart3 },
+      { href: "/analytics", label: "Analytics", icon: Sparkles },
       { href: "/notifications", label: "Notifications", icon: Bell },
     ],
   },
@@ -330,8 +333,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             { href: "/dashboard", label: "Home", icon: Home },
             { href: "/learn", label: "Learn", icon: BookOpen },
             { href: "/tutor", label: "AI Tutor", icon: Bot },
-            { href: "/rankings", label: "Rankings", icon: Trophy },
-            { href: "/profile", label: "Profile", icon: UserRound },
+            { href: "/rankings", label: "Rankings", icon: TrophyIcon },
+            { href: "/profile", label: "Profile", icon: CircleUserRound },
           ].map((n, i) => {
             const active = isActive(pathname, n.href);
             const isCentre = i === 2;

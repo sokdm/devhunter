@@ -12,7 +12,6 @@ import { Quiz } from "./models/Quiz.js";
 import { Exam } from "./models/Exam.js";
 import { hashPassword } from "./utils/tokens.js";
 import { logger } from "./config/logger.js";
-import { INITIAL_CHANNELS } from "@nexora/shared";
 
 async function main() {
   await connectDatabase();
@@ -117,11 +116,11 @@ async function main() {
       logger.info("Seed admin created");
     }
   }
-  // World chat channels (Prompt 3) — idempotent by slug.
-  for (const [i, ch] of INITIAL_CHANNELS.entries()) {
-    await Channel.updateOne({ slug: ch.slug }, { $setOnInsert: { ...ch, position: i + 1, status: "active", moderators: [] } }, { upsert: true });
-  }
-  logger.info(`Seeded ${INITIAL_CHANNELS.length} world chat channels`);
+  // One public community channel, GLOBAL NEXORA. Older topic channels are
+  // archived so the community page shows a single room for everyone.
+  const { ensureGlobalChannel } = await import("./services/chatService.js");
+  const globalChannel = await ensureGlobalChannel();
+  logger.info(`Community channel ready: ${globalChannel.name}`);
   logger.info("Seed complete (subjects, courses, modules, lessons, original questions, quizzes, exam categories — no fabricated users, winners or scores)");
   await disconnectDatabase();
 }

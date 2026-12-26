@@ -162,6 +162,9 @@ describe("lesson block renderer", () => {
     };
     const onSubmit = vi.fn().mockResolvedValue({ attemptId: "a1", attempt: 1, grade, xpAwarded: 10, bestScore: 100, completed: true });
     render(<LessonView lesson={makeLesson([quiz])} lessonId="lesson-1" quizSubmitOverride={onSubmit} />);
+    // Quizzes live in the practice panel rather than the middle of the lesson.
+    expect(screen.getByText(/opens in the practice panel/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /opens in the practice panel/ }));
     await user.click(screen.getByRole("button", { name: /Mitochondria/ }));
     await user.click(screen.getByRole("button", { name: /Check my answers/ }));
     expect(onSubmit).toHaveBeenCalledWith({ q0: 1 });
