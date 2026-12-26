@@ -1,8 +1,9 @@
 import env from "../config/env.js";
-import { DEFAULT_TUTOR_MODEL, isPremiumTutorModel } from "@nexora/shared";
-import { AiUsage, TutorConversation, TutorMessage } from "../models/Tutor.js";
+import { DEFAULT_TUTOR_MODEL, isPremiumTutorModel, normalizePlan, planEntitlements } from "@nexora/shared";
+import { TutorConversation, TutorMessage } from "../models/Tutor.js";
 import { recordEvent } from "../models/Progress.js";
-import { badRequest, serviceUnavailable } from "../utils/response.js";
+import { badRequest, forbidden, serviceUnavailable } from "../utils/response.js";
+import { consumeDailyAllowance, effectiveDailyAiLimit, getUserPlan, getUsageSnapshot, modelSelectionDenial } from "./entitlementService.js";
 
 export const TUTOR_SYSTEM_PROMPTS: Record<string, string> = {
   general: "Your name is Tessa. You are Nexora's warm, natural AI tutor. Speak conversationally, explain concepts step by step, and ask one follow-up question. Never write assessed work for the student.",
@@ -22,18 +23,29 @@ export function assertAiConfigured() {
   if (!env.OPENROUTER_API_KEY) throw serviceUnavailable("AI tutoring is not configured yet (OpenRouter API key missing).");
 }
 export async function checkUsageLimit(userId: string) {
-  const day = new Date().toISOString().slice(0, 10);
-  const usage = await AiUsage.findOneAndUpdate({ user: userId, day }, { $inc: { count: 1 } }, { upsert: true, new: true, setDefaultsOnInsert: true });
-  if (usage.count > env.AI_DAILY_LIMIT) {
-    await AiUsage.updateOne({ _id: usage._id }, { $inc: { count: -1 } });
-    throw badRequest(`Daily AI tutor limit reached (${env.AI_DAILY_LIMIT} messages). Please try again tomorrow.`);
-  }
-  return usage;
+  // Plan-aware, atomic. Free keeps the legacy env allowance; paid plans use
+  // their configured limits and are enforced here — never only in the browser.
+  await consumeDailyAllowance(userId, "aiMessages");
+  const plan = await getUserPlan(userId);
+  const usage = await getUsageSnapshot(userId, plan);
+  return { count: usage.aiMessages, limit: effectiveDailyAiLimit(plan), plan };
 }
 export async function getUsage(userId: string) {
-  const day = new Date().toISOString().slice(0, 10);
-  const usage = await AiUsage.findOne({ user: userId, day }).lean();
-  return { used: usage?.count ?? 0, limit: env.AI_DAILY_LIMIT, remaining: Math.max(0, env.AI_DAILY_LIMIT - (usage?.count ?? 0)) };
+  const plan = await getUserPlan(userId);
+  const usage = await getUsageSnapshot(userId, plan);
+  const limit = effectiveDailyAiLimit(plan);
+  const reset = new Date();
+  reset.setUTCHours(24, 0, 0, 0);
+  return {
+    used: usage.aiMessages,
+    limit,
+    remaining: Math.max(0, limit - usage.aiMessages),
+    plan,
+    planName: planEntitlements(plan).name,
+    visualLessons: { used: usage.visualLessons, limit: planEntitlements(plan).dailyVisualLessons },
+    quizSubmissions: { used: usage.quizSubmissions, limit: planEntitlements(plan).dailyQuizSubmissions },
+    resetAt: reset.toISOString(),
+  };
 }
 
 export interface ModelInfo { id: string; name?: string; contextLength?: number; premium: boolean; isDefault: boolean }
@@ -64,12 +76,15 @@ export function resolveTutorModel(requested?: string): string {
 }
 
 /**
- * Access gate for tutor models. All models are allowed for now.
- * TODO (subscriptions): when tiers exist, throw 403 here for premium
- * models (`isPremiumTutorModel`) when the user is on a free plan.
+ * Access gate for tutor models. Manual model choice and premium models are
+ * plan capabilities, enforced server-side for both streaming and sync routes.
  */
-export function assertTutorModelAllowed(_model: string): void {
-  // Intentionally open until subscription tiers are introduced.
+export function assertTutorModelAllowed(plan: unknown, model: string, requested?: string): void {
+  const denial = modelSelectionDenial(plan, requested, env.OPENROUTER_MODEL || DEFAULT_TUTOR_MODEL);
+  if (denial) throw forbidden(denial);
+  if (isPremiumTutorModel(model) && !planEntitlements(plan).features.premium_models) {
+    throw forbidden(`Premium AI models are not included in the ${planEntitlements(plan).name} plan.`);
+  }
 }
 
 export async function ensureConversation(userId: string, conversationId?: string, mode = "general", level = "standard", subject?: string, channel = "text") {
@@ -106,7 +121,8 @@ export async function sendTutorMessage(opts: { userId: string; conversationId?: 
   const history = await buildContext(String(conv._id));
   const system = `Your name is Tessa. Speak conversationally and naturally. ${TUTOR_SYSTEM_PROMPTS[opts.mode] ?? TUTOR_SYSTEM_PROMPTS.general} ${LEVEL_INSTRUCTIONS[opts.level] ?? ""}${opts.subject ? ` Focus on ${opts.subject}.` : ""}`;
   const model = resolveTutorModel(opts.model);
-  assertTutorModelAllowed(model);
+  const plan = await getUserPlan(opts.userId);
+  assertTutorModelAllowed(plan, model, opts.model);
   const res = await callOpenRouter([{ role: "system", content: system }, ...history], model, false);
   const json = (await res.json()) as { choices?: { message?: { content?: string } }[] };
   const reply = json.choices?.[0]?.message?.content ?? "";

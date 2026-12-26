@@ -35,6 +35,32 @@ Base URL: `http://localhost:4000/api/v1` (set `NEXT_PUBLIC_API_URL` for the web 
 | GET | `/admin/stats` | `admin:read` | Real MongoDB counts |
 | GET | `/admin/users` | `admin:read` | Paginated user list |
 
+## AI Tutor / Adaptive Interactive Learning Engine (AILE)
+
+All tutor routes require an authenticated session; subscription limits are enforced in the API, not the browser.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/tutor/plans` | Public plan catalogue (limits/features, no prices) |
+| GET | `/tutor/entitlements` | Plan, features, limits, usage, remaining, reset time |
+| GET | `/tutor/usage` | Plan-aware AI/visual/quiz usage |
+| GET | `/tutor/models` | OpenRouter models (premium flags) |
+| POST | `/tutor/lessons` | Generate a validated structured lesson (JSON) |
+| POST | `/tutor/lessons/stream` | SSE: `stage` events then one validated `lesson` |
+| GET | `/tutor/lessons/:id` | Stored lesson, sanitised for the caller's plan + attempts |
+| POST | `/tutor/lessons/:id/quiz` | Server-side marking, returns results/explanations |
+| POST | `/tutor/lessons/:id/progress` | Block progress, completion, bookmark |
+| DELETE | `/tutor/lessons/:id` | Delete a saved lesson + its attempts |
+| GET | `/tutor/history` | Saved lessons, quiz scores, bookmarks |
+| POST | `/tutor/uploads` | Raw body + `Content-Type`/`X-File-Name`; images, text, CSV, JSON |
+| GET | `/tutor/conversations` | Existing tutor conversations |
+| PATCH/DELETE | `/tutor/conversations/:id` | Rename / delete a conversation |
+| POST | `/tutor/messages`, `/tutor/messages/stream` | Existing conversational tutor (plan-aware limits) |
+| POST | `/tutor/transcribe`, `/tutor/speech` | OpenRouter STT/TTS for voice |
+| PATCH | `/admin/users/:id/plan` | `admin:write`; audited plan change (`free`/`go`/`pro`/`plus`) |
+
+Wrong answers never travel with a lesson: quiz blocks are serialised as `publicQuiz` with answers stripped, and marking happens in `POST /tutor/lessons/:id/quiz`.
+
 ## Running
 
 ```sh

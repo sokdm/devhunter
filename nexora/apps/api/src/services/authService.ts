@@ -34,6 +34,7 @@ export function toPublicUser(u: Record<string, unknown>) {
     levelName: level.name,
     currentStreak: u.currentStreak ?? 0,
     onboardingCompleted: u.onboardingCompleted,
+    plan: u.plan ?? "free",
     mfaEnabled: Boolean(u.mfaEnabled),
     privacy: u.privacy,
     createdAt: u.createdAt,
@@ -143,7 +144,7 @@ export async function refreshSession(res: Response, refreshToken: string) {
   let claims;
   try { claims = verifyRefreshToken(refreshToken); } catch { throw unauthorized("Invalid or expired refresh token"); }
   const hash = crypto.createHash("sha256").update(refreshToken).digest("hex");
-  const user = await User.findOne({ _id: claims.sub, "refreshTokens.jti": claims.jti, "refreshTokens.hash": hash }).select("username role status emailVerified onboardingCompleted");
+  const user = await User.findOne({ _id: claims.sub, "refreshTokens.jti": claims.jti, "refreshTokens.hash": hash }).select("username role status emailVerified onboardingCompleted plan");
   if (!user || user.status !== "active") throw unauthorized("Session has been revoked");
   // Rotate: remove old token, issue a new pair.
   await User.updateOne({ _id: user._id }, { $pull: { refreshTokens: { jti: claims.jti } } });

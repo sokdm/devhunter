@@ -23,6 +23,7 @@ nexora/
 - **Authorisation**: role → permission map in `@nexora/shared`, enforced by `requirePermission`/`requireRole` in the API. The UI never grants access.
 - **API**: versioned under `/api/v1`, consistent `{ success, data }` envelope and `{ success: false, error: { code, message } }` errors, Zod validation, helmet, CORS with credentials, global + auth rate limits, pino logging, pagination helper.
 - **Realtime**: Socket.IO is attached to the HTTP server with an authentication-required handshake. Chat/groups are not enabled until moderation ships (later prompts).
+- **Interactive learning engine (AILE)**: structured lesson JSON (`packages/shared/src/aile.ts`) rendered by React block components, with server-side quiz marking and plan entitlements (`packages/shared/src/plans.ts`). New models: `TutorLesson`, `TutorLessonAttempt`, `TutorDailyCounter`, `TutorAttachment`. See `AILE.md`.
 - **Media / AI / push**: Cloudinary, OpenRouter and Web Push/FCM are configured via environment variables. Services return `503 SERVICE_NOT_CONFIGURED` instead of faking uploads, AI answers or notifications until keys are set. Redis/BullMQ queuing is reserved for later asynchronous work.
 - **Flutter readiness**: the API is stateless REST with cookie or `Authorization: Bearer` access tokens, so native clients can use the same endpoints.
 

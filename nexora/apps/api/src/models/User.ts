@@ -1,5 +1,5 @@
 import mongoose, { Schema, type Model, type Types } from "mongoose";
-import { EDUCATION_LEVELS, LEARNING_GOALS, ROLES, SUBJECTS } from "@nexora/shared";
+import { EDUCATION_LEVELS, LEARNING_GOALS, PLANS, ROLES, SUBJECTS } from "@nexora/shared";
 
 export interface RefreshTokenRecord { jti: string; hash: string; expiresAt: Date; createdAt?: Date }
 export interface PrivacySettingsDoc {
@@ -19,6 +19,7 @@ export interface IUser {
   avatarUrl?: string; bio?: string; interests: string[]; totalXp: number; currentStreak: number; mfaEnabled: boolean; mfaSecretEnc?: string;
   lastActiveAt?: Date; restrictedUntil?: Date; onboardingCompleted: boolean; privacy: PrivacySettingsDoc;
   refreshTokens: RefreshTokenRecord[]; lastLoginAt?: Date;
+  plan: (typeof PLANS)[number]; planUpdatedAt?: Date;
   createdAt?: Date; updatedAt?: Date;
 }
 
@@ -74,6 +75,8 @@ const userSchema = new Schema<IUser>(
     privacy: { type: privacySchema, default: () => ({}) },
     refreshTokens: { type: [refreshTokenSchema], default: [] },
     lastLoginAt: { type: Date },
+    plan: { type: String, enum: PLANS, default: "free", index: true },
+    planUpdatedAt: { type: Date },
   },
   { timestamps: true, versionKey: false },
 );
