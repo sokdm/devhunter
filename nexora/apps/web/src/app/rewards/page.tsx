@@ -4,6 +4,7 @@ import { AppShell } from "@/components/layout";
 import { Badge, Card, EmptyState } from "@/components/ui";
 import { gamificationApi } from "@/lib/gamification";
 import { Gift } from "lucide-react";
+import { DailyTasks } from "@/components/DailyTasks";
 
 const STATUS_TONE: Record<string, "amber" | "green" | "red" | "neutral" | "brand"> = {
   pending_verification: "amber", approved: "green", fulfilled: "green", rejected: "red", cancelled: "neutral",
@@ -24,6 +25,7 @@ export default function RewardsPage() {
       <h1 className="flex items-center gap-2 text-2xl font-extrabold"><Gift size={24} /> Rewards &amp; prizes</h1>
       <p className="mt-1 text-sm text-ink-700/75 dark:text-mist-200">Rewards are created by the server when you place in a competition. An administrator verifies and approves each one — nothing is promised until it is approved.</p>
       {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-200">{error}</p>}
+      <DailyTasks className="mt-5" />
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <Card>
           <h2 className="font-bold">Your rewards</h2>

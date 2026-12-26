@@ -9,12 +9,14 @@ import { Quiz } from "../models/Quiz.js";
 import { QuizAttempt } from "../models/QuizAttempt.js";
 import * as quizService from "../services/quizService.js";
 import { toSafeQuestion } from "../services/quizService.js";
+import { ensureStarterTrivia } from "../services/starterTrivia.js";
 
 export const quizzesRouter = Router();
 
 quizzesRouter.get("/", validateQuery(paginationSchema), async (req, res, next) => {
   try {
     const { page, limit } = req.query as unknown as { page: number; limit: number };
+    if ((await Quiz.countDocuments({ status: "published" })) === 0) await ensureStarterTrivia().catch(() => undefined);
     const [items, total] = await Promise.all([
       Quiz.find({ status: "published" }).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).select("-questionIds").lean(),
       Quiz.countDocuments({ status: "published" }),

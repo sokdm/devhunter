@@ -82,7 +82,7 @@ export const mediaApi = {
 
 export const authApi = {
   register: (body: unknown) => api.post<{ user: SessionUser; emailVerificationSent: boolean }>("/auth/register", body),
-  login: (body: unknown) => api.post<{ user: SessionUser }>("/auth/login", body),
+  login: (body: unknown) => api.post<{ user: SessionUser; dailyReward?: { dayKey: string; xpAwarded: number } }>("/auth/login", body),
   logout: () => api.post<{ loggedOut: boolean }>("/auth/logout"),
   me: () => api.get<{ user: SessionUser }>("/auth/me"),
   refresh: () => api.post<{ user: SessionUser }>("/auth/refresh"),

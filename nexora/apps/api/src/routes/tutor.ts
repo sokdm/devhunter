@@ -5,6 +5,7 @@ import { validateBody } from "../middleware/validate.js";
 import { requireAuth } from "../middleware/auth.js";
 import { send } from "../utils/response.js";
 import { TutorConversation, TutorMessage } from "../models/Tutor.js";
+import { tutorChatReward } from "../services/xpService.js";
 
 export const tutorRouter = Router();
 tutorRouter.use(requireAuth);
@@ -66,7 +67,8 @@ tutorRouter.get("/conversations/:id/messages", async (req, res, next) => {
 tutorRouter.post("/messages", validateBody(tutorMessageSchema), async (req, res, next) => {
   try {
     const result = await tutor.sendTutorMessage({ userId: req.user!.id, ...req.body });
-    return send(res, { conversationId: result.conversationId, message: { ...result.message.toObject(), id: String(result.message._id) } });
+    const xpAwarded = await tutorChatReward(req.user!.id, `ask:${String(result.message._id)}`).catch(() => 0);
+    return send(res, { conversationId: result.conversationId, message: { ...result.message.toObject(), id: String(result.message._id) }, xpAwarded });
   } catch (e) { next(e); }
 });
 
@@ -78,7 +80,9 @@ tutorRouter.post("/messages/stream", validateBody(tutorMessageSchema), async (re
     const conv = await tutor.ensureConversation(req.user!.id, req.body.conversationId, req.body.mode, req.body.level, req.body.subject, req.body.channel ?? "text");
     if (!req.body.conversationId) conv.title = req.body.message.slice(0, 60);
     await conv.save();
-    await TutorMessage.create({ conversation: conv._id, user: req.user!.id, role: "user", content: req.body.message, mode: req.body.mode, level: req.body.level });
+    const userMessage = await TutorMessage.create({ conversation: conv._id, user: req.user!.id, role: "user", content: req.body.message, mode: req.body.mode, level: req.body.level });
+    // Studying with the tutor earns a little XP (daily-capped by the XP rule).
+    const xpAwarded = await tutorChatReward(req.user!.id, `ask:${String(userMessage._id)}`).catch(() => 0);
     const history = await tutor.buildContext(String(conv._id));
     const system = `Your name is Tessa. Speak conversationally and naturally. ${tutor.TUTOR_SYSTEM_PROMPTS[req.body.mode] ?? tutor.TUTOR_SYSTEM_PROMPTS.general} ${tutor.LEVEL_INSTRUCTIONS[req.body.level] ?? ""}${req.body.subject ? ` Focus on ${req.body.subject}.` : ""}`;
     const model = tutor.resolveTutorModel(req.body.model);
@@ -118,7 +122,7 @@ tutorRouter.post("/messages/stream", validateBody(tutorMessageSchema), async (re
     }
     if (clientDisconnected || !full) return;
     const saved = await TutorMessage.create({ conversation: conv._id, user: req.user!.id, role: "assistant", content: full, mode: req.body.mode, level: req.body.level, model });
-    res.write(`data: ${JSON.stringify({ done: true, conversationId: String(conv._id), messageId: String(saved._id) })}\n\n`);
+    res.write(`data: ${JSON.stringify({ done: true, conversationId: String(conv._id), messageId: String(saved._id), xpAwarded })}\n\n`);
     res.end();
   } catch (e) { if (!res.destroyed) next(e); }
 });

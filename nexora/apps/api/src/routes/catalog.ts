@@ -26,7 +26,7 @@ catalogRouter.get("/courses", validateQuery(paginationSchema), async (req, res, 
 catalogRouter.get("/competitions", validateQuery(paginationSchema), async (req, res, next) => {
   try {
     const { page, limit } = req.query as unknown as { page: number; limit: number };
-    const competitions = await Competition.find({ status: "upcoming" }).sort({ startsAt: 1 }).skip((page - 1) * limit).limit(limit).lean();
+    const competitions = await Competition.find({ status: { $in: ["upcoming", "live"] } }).sort({ startsAt: 1 }).skip((page - 1) * limit).limit(limit).lean();
     if (competitions.length === 0) {
       return sendPaginated(res, FALLBACK_CATALOG.competitions.map((c) => ({ ...c, source: "demo" as const })), { page: 1, limit, total: FALLBACK_CATALOG.competitions.length });
     }

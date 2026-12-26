@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
-import { LayoutDashboard, Users, Trophy, ShieldAlert, BookOpen, ClipboardList, LibraryBig, Zap, Award, Crown, Gift, Megaphone, Swords, KeyRound, MessagesSquare } from "lucide-react";
+import { LayoutDashboard, Users, Trophy, ShieldAlert, BookOpen, ClipboardList, LibraryBig, Zap, Award, Crown, Gift, Megaphone, Swords, KeyRound, MessagesSquare, CalendarDays } from "lucide-react";
 import { adminApi } from "@/lib/api";
 
 export function AdminShell({ children }: { children: ReactNode }) {
@@ -35,6 +35,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
     { href: "/leagues", label: "Leagues", icon: Crown },
     { href: "/tournaments", label: "Tournaments", icon: Swords },
     { href: "/prizes", label: "Prizes & Rewards", icon: Gift },
+    { href: "/events", label: "Events", icon: CalendarDays },
     { href: "/community", label: "Community", icon: MessagesSquare },
     { href: "/announcements", label: "Announcements", icon: Megaphone },
     { href: "/security", label: "Security", icon: KeyRound },

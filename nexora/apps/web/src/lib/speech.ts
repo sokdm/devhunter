@@ -12,6 +12,13 @@ import { fetchSpeech } from "./tutor";
 
 let currentAudio: HTMLAudioElement | null = null;
 
+/**
+ * Every request bumps this counter. Anything that was already in flight when
+ * the student pressed Stop compares its token and gives up quietly — otherwise
+ * a slow fetch would start speaking again after the stop.
+ */
+let generation = 0;
+
 export type SpeechOutcome = "server" | "browser" | "none" | "aborted";
 
 function browserVoices() {
@@ -51,6 +58,7 @@ export function browserSpeak(text: string, onEnd?: () => void) {
 }
 
 export function stopSpeech() {
+  generation += 1;
   if (currentAudio) {
     currentAudio.pause();
     currentAudio.src = "";
@@ -67,11 +75,12 @@ export async function speakText(text: string, options: { signal?: AbortSignal; o
   const clean = text.trim();
   if (!clean) return "none";
   stopSpeech();
+  const token = generation;
   if (options.signal?.aborted) return "aborted";
 
   try {
     const blob = await fetchSpeech(clean);
-    if (options.signal?.aborted) return "aborted";
+    if (options.signal?.aborted || token !== generation) return "aborted";
     if (!blob.size) throw new Error("empty audio");
     const audio = new Audio(URL.createObjectURL(blob));
     currentAudio = audio;
@@ -93,10 +102,11 @@ export async function speakText(text: string, options: { signal?: AbortSignal; o
     });
     URL.revokeObjectURL(audio.src);
     if (currentAudio === audio) currentAudio = null;
+    if (token !== generation) return "aborted";
     options.onEnd?.();
     return options.signal?.aborted ? "aborted" : "server";
   } catch {
-    if (options.signal?.aborted) return "aborted";
+    if (options.signal?.aborted || token !== generation) return "aborted";
     return browserSpeak(clean, options.onEnd) ? "browser" : "none";
   }
 }

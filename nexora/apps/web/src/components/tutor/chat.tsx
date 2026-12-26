@@ -26,9 +26,11 @@ import {
   VolumeX,
   Wand2,
   X,
+  Zap,
 } from "lucide-react";
 import { TUTOR_LEVELS, TUTOR_MODES, type ClientLesson, type QuizGrade } from "@nexora/shared";
 import VoiceMode from "./voice-mode";
+import { TutorMascot } from "./mascot";
 import { browserCanSpeak, speakText, stopSpeech } from "@/lib/speech";
 import {
   TutorApiError,
@@ -131,6 +133,8 @@ export function TutorChat() {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [stage, setStage] = useState<string>("");
+  const [sessionXp, setSessionXp] = useState(0);
+  const [xpFlash, setXpFlash] = useState(0);
   const [error, setError] = useState("");
   const [upgradeHint, setUpgradeHint] = useState(false);
   const [conversationId, setConversationId] = useState<string | undefined>();
@@ -495,6 +499,11 @@ export function TutorChat() {
           onDone: (payload) => {
             replaceAssistant({ content: streamed || "…", pending: false });
             if (payload.conversationId) setConversationId(payload.conversationId);
+            if (payload.xpAwarded) {
+              setSessionXp((total) => total + (payload.xpAwarded ?? 0));
+              setXpFlash(payload.xpAwarded);
+              window.setTimeout(() => setXpFlash(0), 2200);
+            }
           },
         });
       }
@@ -669,6 +678,14 @@ export function TutorChat() {
                 : "Tessa · visual learning engine"}
           </p>
         </div>
+        {sessionXp > 0 && (
+          <span
+            className={`inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-700 transition dark:bg-emerald-950/60 dark:text-emerald-300 ${xpFlash ? "scale-110 ring-2 ring-emerald-400" : ""}`}
+            title="XP earned in this chat today (2 XP per question, capped daily)"
+          >
+            <Zap size={12} aria-hidden /> +{sessionXp} XP
+          </span>
+        )}
         <button
           type="button"
           onClick={() => setVoiceModeOpen(true)}
@@ -872,10 +889,8 @@ export function TutorChat() {
               {!hasMessages && (
                 <div className="py-6 sm:py-12">
                   <div className="mx-auto max-w-lg text-center">
-                    <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-500 to-violet-500 text-white shadow-soft">
-                      <Sparkles size={22} aria-hidden />
-                    </span>
-                    <h1 className="mt-4 text-2xl font-extrabold tracking-tight text-ink-900 dark:text-white">What are we learning today?</h1>
+                    <TutorMascot size={132} className="mx-auto" />
+                    <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-ink-900 dark:text-white">What are we learning today?</h1>
                     <p className="mx-auto mt-1.5 max-w-md text-sm text-ink-700 dark:text-mist-200">
                       Ask any academic question. Tessa builds a structured, visual lesson with worked examples, diagrams, simulations and a knowledge check — then stays with you for follow-ups.
                     </p>

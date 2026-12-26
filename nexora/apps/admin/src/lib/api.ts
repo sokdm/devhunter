@@ -24,8 +24,19 @@ export const adminLearningApi = {
   reviewQuestion: (id: string, decision: "publish" | "reject") => request(`/quizzes/questions/${id}/review`, { method: "PATCH", body: JSON.stringify({ decision }) }),
   quizzes: () => request<{ data: { id: string; title: string; subject: string; status: string; type: string }[] }>("/quizzes?page=1&limit=50"),
   createQuestion: (body: unknown) => request("/quizzes/questions", { method: "POST", body: JSON.stringify(body) }),
+  createQuiz: (body: unknown) => request<{ id: string; title: string; status: string }>("/quizzes", { method: "POST", body: JSON.stringify(body) }),
+  publishQuiz: (id: string) => request(`/quizzes/${id}/publish`, { method: "PATCH", body: "{}" }),
+  quizDetail: (id: string) => request<{ id: string; title: string; subject: string; questionIds: string[] }>(`/quizzes/${id}`),
   exams: () => request<{ data: { id: string; title: string; category: string; subject: string; status: string; opensAt: string }[] }>("/exams?page=1&limit=50"),
   createExam: (body: unknown) => request("/exams", { method: "POST", body: JSON.stringify(body) }),
+};
+
+export interface AdminEvent { id: string; title: string; subject: string; status: string; startsAt: string; endsAt: string; description?: string }
+export const adminEventsApi = {
+  list: () => request<{ competitions: AdminEvent[] }>("/admin/events"),
+  create: (body: { title: string; subject: string; description?: string; format?: string; prizeDescription?: string; startsAt: string; durationMinutes: number }) =>
+    request<AdminEvent>("/admin/events", { method: "POST", body: JSON.stringify(body) }),
+  setStatus: (id: string, status: "upcoming" | "live" | "ended") => request(`/admin/events/${id}`, { method: "PATCH", body: JSON.stringify({ status }) }),
 };
 
 export const adminGamificationApi = {

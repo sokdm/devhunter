@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { dailyLoginReward } from "../services/xpService.js";
 import { z } from "zod";
 import { forgotPasswordOtpSchema, loginSchema, onboardingSchema, refreshSchema, registerSchema, resetPasswordOtpSchema, verifyEmailSchema } from "@nexora/shared";
 import { validateBody } from "../middleware/validate.js";
@@ -25,7 +26,9 @@ authRouter.post("/login", validateBody(loginSchema), async (req, res, next) => {
       return send(res, { mfaRequired: true, challengeToken: auth.issueMfaChallenge(String(user._id)) });
     }
     await auth.issueSession(res, user);
-    return send(res, { user: auth.toPublicUser(user) });
+    // Showing up earns XP — once per day, enforced by the XP ledger.
+    const daily = await dailyLoginReward(String(user._id), String(user.timeZone ?? "UTC")).catch(() => null);
+    return send(res, { user: auth.toPublicUser(user), dailyReward: daily });
   } catch (e) { next(e); }
 });
 
@@ -70,7 +73,10 @@ authRouter.get("/me", requireAuth, async (req, res, next) => {
     const { User } = await import("../models/User.js");
     const user = await User.findById(req.user!.id).lean();
     if (!user) return next(unauthorized());
-    return send(res, { user: auth.toPublicUser(user as Record<string, unknown>) });
+    // A returning session also counts as "showing up today"; duplicates are
+    // impossible because the XP ledger dedupes by day key.
+    const daily = await dailyLoginReward(req.user!.id, String((user as { timeZone?: string }).timeZone ?? "UTC")).catch(() => null);
+    return send(res, { user: auth.toPublicUser(user as Record<string, unknown>), dailyReward: daily });
   } catch (e) { next(e); }
 });
 

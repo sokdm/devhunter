@@ -31,7 +31,10 @@ export default function LoginPage() {
         if (remember) window.localStorage.setItem("nexora-remember-identifier", identifier.trim());
         else window.localStorage.removeItem("nexora-remember-identifier");
       } catch { /* ignore */ }
-      const { user } = await authApi.login({ identifier, password });
+      const { dailyReward } = await authApi.login({ identifier, password });
+      if (dailyReward && dailyReward.xpAwarded > 0) {
+        try { window.sessionStorage.setItem("nexora-daily-reward", String(dailyReward.xpAwarded)); } catch { /* ignore */ }
+      }
       router.push("/dashboard");
     } catch (err) {
       setError(describeRequestFailure(err, "Login failed. Please try again."));

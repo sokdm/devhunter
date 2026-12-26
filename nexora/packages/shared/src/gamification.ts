@@ -2,7 +2,7 @@ import { z } from "zod";
 import { XP_LEVELS, type XpLevel } from "./catalog.js";
 
 /** XP sources. Every award is a backend-validated, deduplicated transaction. */
-export const XP_SOURCES = ["lesson", "quiz", "exam", "mission", "battle", "tournament", "streak_bonus", "admin"] as const;
+export const XP_SOURCES = ["lesson", "quiz", "exam", "mission", "battle", "tournament", "streak_bonus", "daily_login", "tutor_chat", "admin"] as const;
 export type XpSource = (typeof XP_SOURCES)[number];
 
 export interface XpRule { source: XpSource; amount: number; dailyCap?: number; enabled: boolean }
@@ -14,6 +14,9 @@ export const DEFAULT_XP_RULES: XpRule[] = [
   { source: "battle", amount: 20, enabled: true },
   { source: "tournament", amount: 100, enabled: true },
   { source: "streak_bonus", amount: 30, dailyCap: 30, enabled: true },
+  // Showing up every day is worth something, and so is studying with the tutor.
+  { source: "daily_login", amount: 10, dailyCap: 10, enabled: true },
+  { source: "tutor_chat", amount: 2, dailyCap: 20, enabled: true },
   { source: "admin", amount: 0, enabled: true },
 ];
 

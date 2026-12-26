@@ -30,6 +30,10 @@ const schema = z.object({
   FIREBASE_PROJECT_ID: z.string().optional(),
   AI_DAILY_LIMIT: z.coerce.number().int().min(1).max(200).default(20),
   AI_MODEL: z.string().optional(),
+  // Admin bootstrap. ADMIN_* is what to set on Render; SEED_ADMIN_* kept as an
+  // alias so existing deployments keep working.
+  ADMIN_EMAIL: z.string().email().optional(),
+  ADMIN_PASSWORD: z.string().min(8).optional(),
   SEED_ADMIN_EMAIL: z.string().email().optional(),
   SEED_ADMIN_PASSWORD: z.string().min(8).optional(),
 });

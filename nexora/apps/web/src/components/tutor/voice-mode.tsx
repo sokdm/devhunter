@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchSpeech, streamChat, transcribeAudio } from "@/lib/tutor";
 import { browserSpeak, stopSpeech } from "@/lib/speech";
+import { TutorMascot } from "./mascot";
 import { Headphones, Loader2, Mic, MicOff, PhoneOff, Sparkles, Volume2 } from "lucide-react";
 
 type Phase = "connecting" | "listening" | "thinking" | "speaking" | "error";
@@ -332,7 +333,10 @@ export default function VoiceMode({ open, conversationId, settings, onConversati
       <div className="relative grid h-40 w-40 place-items-center">
         <span className={`absolute inset-0 rounded-full bg-brand-500/20 ${phase === "listening" ? "animate-ping" : ""}`} aria-hidden />
         <span className="absolute inset-6 rounded-full bg-brand-500/30" aria-hidden />
-        <span className="relative grid h-24 w-24 place-items-center rounded-full bg-brand-600 text-white shadow-lg">
+        <span className="absolute inset-0 grid place-items-center" aria-hidden={phase !== "listening"}>
+          <TutorMascot size={136} className="opacity-90" label="" />
+        </span>
+        <span className="relative grid h-24 w-24 place-items-center rounded-full bg-brand-600/85 text-white shadow-lg backdrop-blur">
           {phase === "thinking" ? <Loader2 size={34} className="animate-spin" />
             : phase === "speaking" ? <Volume2 size={34} />
               : phase === "error" ? <Headphones size={34} />

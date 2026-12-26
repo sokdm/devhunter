@@ -142,9 +142,6 @@ const COURSES = [
 ] as const;
 
 export async function ensureStarterCatalog() {
-  const existing = await Course.countDocuments({ isPublished: true });
-  if (existing > 0) return { created: 0 };
-
   let created = 0;
   for (const definition of COURSES) {
     const course = await Course.findOneAndUpdate(
@@ -161,6 +158,8 @@ export async function ensureStarterCatalog() {
           isPublished: true,
           lessonCount: definition.lessons.length,
         },
+        // Publish it even if an older seed left the course unpublished.
+        $set: { isPublished: true },
       },
       { upsert: true, new: true },
     );
