@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   Bell, BookOpen, Bot, ClipboardList, Compass, Crown, Flame, Gift, GraduationCap, Home, LogOut, Medal, Menu,
-  Globe2, MessagesSquare, PanelLeftClose, PanelLeftOpen, ShieldCheck, Sparkles, Swords, Trophy, Trophy as TrophyIcon, UserRoundPlus, Users, UsersRound, X, Zap, CircleUserRound,
+  Globe2, MessagesSquare, PanelLeftClose, PanelLeftOpen, Rocket, ShieldCheck, Sparkles, Swords, Trophy, Trophy as TrophyIcon, UserRoundPlus, Users, UsersRound, X, Zap, CircleUserRound,
 } from "lucide-react";
 import { ThemeToggle } from "./ThemeProvider";
 import { SearchBar } from "./ui";
@@ -119,6 +119,15 @@ const SIDEBAR_SECTIONS: { title: string; items: { href: string; label: string; i
       { href: "/tournaments", label: "Tournaments", icon: Swords },
       { href: "/battle", label: "Live battles", icon: Flame },
       { href: "/rewards", label: "Rewards", icon: Gift },
+    ],
+  },
+  {
+    title: "Account",
+    items: [
+      // Plans are opened from here (or the dashboard button) — never pushed into
+      // the dashboard feed, which should stay about today's studying.
+      { href: "/pricing", label: "Upgrade", icon: Rocket },
+      { href: "/profile", label: "Profile", icon: CircleUserRound },
     ],
   },
   {

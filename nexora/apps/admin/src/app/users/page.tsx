@@ -161,8 +161,71 @@ export default function AdminUsersPage() {
         </p>
       )}
 
-      <div className="mt-6 overflow-x-auto rounded-2xl border border-white/10 bg-white/[0.02]">
-        <table className="w-full min-w-[62rem] text-left text-sm text-white/80">
+      {/* Phone layout: the same actions, stacked, so nothing is hidden behind a
+          horizontally scrolling table. */}
+      <ul className="mt-6 space-y-3 md:hidden">
+        {loading && users.length === 0 && <li className="rounded-2xl border border-white/10 px-4 py-8 text-center text-sm text-white/50">Loading accounts…</li>}
+        {!loading && users.length === 0 && <li className="rounded-2xl border border-white/10 px-4 py-8 text-center text-sm text-white/50">No accounts match that search.</li>}
+        {users.map((user) => {
+          const banned = user.status !== "active";
+          return (
+            <li key={`card-${user.id ?? user.username}`} className={`rounded-2xl border p-4 ${banned ? "border-red-900/60 bg-red-950/20" : "border-white/10 bg-white/[0.02]"}`}>
+              <div className="flex items-center gap-3">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-600/25 text-xs font-bold text-brand-100">
+                  {(user.displayName || "?").slice(0, 1).toUpperCase()}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-center gap-1.5 truncate font-semibold text-white">
+                    {user.displayName}
+                    {user.verified && <BadgeCheck size={15} className="text-emerald-400" aria-label="Verified student" />}
+                  </p>
+                  <p className="truncate text-xs text-white/45">@{user.username}</p>
+                </div>
+                <span className="shrink-0 text-right">
+                  <span className="block text-sm font-semibold text-white">{user.totalXp.toLocaleString()} XP</span>
+                  <span className="block text-[11px] text-white/40">{user.currentStreak}d streak</span>
+                </span>
+              </div>
+              {banned && <p className="mt-2 text-[11px] text-red-300">Banned{user.banReason ? `: ${user.banReason}` : ""}</p>}
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void toggleVerified(user)}
+                  disabled={busy === user.id || !user.id}
+                  aria-label={`${user.verified ? "Remove" : "Grant"} the green verification badge for ${user.username}`}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold disabled:opacity-50 ${
+                    user.verified ? "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/40" : "border border-white/20 text-white/60"
+                  }`}
+                >
+                  <ShieldCheck size={13} aria-hidden /> {user.verified ? "Remove badge" : "Verify"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void toggleBan(user)}
+                  disabled={busy === user.id || !user.id}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold disabled:opacity-50 ${
+                    banned ? "bg-emerald-500/15 text-emerald-300" : "border border-red-500/40 text-red-300"
+                  }`}
+                >
+                  {banned ? <Undo2 size={13} aria-hidden /> : <Ban size={13} aria-hidden />} {banned ? "Unban" : "Ban"}
+                </button>
+                <select
+                  aria-label={`Plan for ${user.username}`}
+                  value={user.plan ?? "free"}
+                  disabled={busy === user.id}
+                  onChange={(event) => void changePlan(user, event.target.value)}
+                  className="ml-auto rounded-lg border border-white/15 bg-ink-950 px-2 py-1 text-xs capitalize text-white"
+                >
+                  {PLANS.map((plan) => <option key={plan} value={plan}>{plan}</option>)}
+                </select>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+
+      <div className="mt-6 hidden overflow-x-auto rounded-2xl border border-white/10 bg-white/[0.02] md:block">
+        <table className="w-full text-left text-sm text-white/80">
           <thead>
             <tr className="border-b border-white/10 text-[11px] uppercase tracking-wide text-white/40">
               <th className="px-4 py-3">Student</th>

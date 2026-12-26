@@ -4,12 +4,12 @@ import Link from "next/link";
 import { AppShell } from "@/components/layout";
 import { DailyTasks } from "@/components/DailyTasks";
 import { Avatar, Badge, Button, Card, EmptyState, ErrorState, ProgressBar, Skeleton } from "@/components/ui";
-import { ArrowUpRight, Bot, Flame, Sparkles, Trophy, Users, Zap } from "lucide-react";
+import { ArrowUpRight, Bot, Flame, Rocket, Sparkles, Trophy, Users, Zap } from "lucide-react";
 import type { DashboardData } from "@nexora/shared";
 import { api, authApi, type SessionUser } from "@/lib/api";
 import { DEMO_DASHBOARD } from "@/lib/mock";
 import GamificationCard from "@/components/GamificationCard";
-import { PlanCards } from "@/components/plans/PlanCards";
+
 
 export default function DashboardPage() {
   const [data, setData] = useState<DashboardData | null>(null);
@@ -108,20 +108,27 @@ export default function DashboardPage() {
               </div>
               <div className="space-y-6">
                 <Card>
-                  <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start justify-between gap-3">
                     <div>
                       <h2 className="font-bold">Your plan</h2>
                       <p className="mt-1 text-xs text-ink-700/70 dark:text-mist-200">
-                        You are on <span className="font-semibold capitalize">{user?.plan ?? "free"}</span>. New upgrades appear here as soon as they are published.
+                        You are on <span className="font-semibold capitalize">{user?.plan ?? "free"}</span>.
+                        More tutor messages and deeper reasoning are one tap away.
                       </p>
                     </div>
-                    <Link href="/pricing" className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-brand-600 hover:underline dark:text-brand-300">
-                      See all <ArrowUpRight size={13} />
-                    </Link>
+                    <Rocket size={18} className="shrink-0 text-brand-500" aria-hidden />
                   </div>
-                  <div className="mt-4">
-                    <PlanCards currentTier={user?.plan ?? "free"} compact />
-                  </div>
+                  {/* The catalogue itself stays behind this button — the dashboard
+                      shows the day's work, not the shop. */}
+                  <Link
+                    href="/pricing"
+                    className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-brand-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-brand-500"
+                  >
+                    Upgrade plan <ArrowUpRight size={13} />
+                  </Link>
+                  <Link href="/pricing" className="mt-2 block text-center text-[11px] text-ink-700/60 hover:underline dark:text-mist-200">
+                    Compare what each plan includes
+                  </Link>
                 </Card>
                 <Card>
                   <h2 className="font-bold">Recent achievements</h2>
