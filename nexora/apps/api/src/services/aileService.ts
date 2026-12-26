@@ -272,6 +272,43 @@ export async function assertLessonRequestAllowed(options: Pick<LessonRequest, "u
   return { plan, model };
 }
 
+/**
+ * One corrective round-trip when the model's lesson JSON fails validation.
+ * Cheap insurance against turning a good explanation into a degraded one.
+ */
+async function repairLessonJson(
+  messages: OpenRouterMessage[],
+  reply: string,
+  validationError: string | undefined,
+  model: string,
+  signal: AbortSignal,
+  maxTokens: number,
+) {
+  const instruction = [
+    "Your previous answer failed Nexora's lesson validation.",
+    validationError ? `Validation error: ${validationError}` : "",
+    "Return ONLY the corrected JSON object — no markdown fences, no commentary.",
+    'Quiz questions must live inside one block: {"type":"quiz","questions":[...]}. Never put "multiple_choice" or "true_false" blocks at the top level of "blocks".',
+    'Every question needs: prompt, and for multiple_choice: options (2+) plus answerIndex.',
+  ]
+    .filter(Boolean)
+    .join(" ");
+  try {
+    return await callOpenRouterForLesson(
+      [
+        ...messages,
+        { role: "assistant", content: reply.slice(0, 12_000) },
+        { role: "user", content: instruction },
+      ],
+      model,
+      signal,
+      maxTokens,
+    );
+  } catch {
+    return "";
+  }
+}
+
 export async function generateLesson(options: LessonRequest, signal?: AbortSignal) {
   const { plan, model } = await assertLessonRequestAllowed(options);
   const today = usageDay();
@@ -317,29 +354,40 @@ export async function generateLesson(options: LessonRequest, signal?: AbortSigna
   }
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 60_000);
+  // Two model calls may happen (generate + repair), so allow a little more time.
+  const timeout = setTimeout(() => controller.abort(), 90_000);
   const onAbort = () => controller.abort();
   signal?.addEventListener("abort", onAbort, { once: true });
+  const maxTokens = options.depth === "deep" ? 4000 : 3000;
   let reply = "";
+  let parsed: ReturnType<typeof parseLessonSpec> | null = null;
   try {
-    reply = await callOpenRouterForLesson(
-      messages,
-      model,
-      controller.signal,
-      options.depth === "deep" ? 4000 : 3000,
-    );
+    reply = await callOpenRouterForLesson(messages, model, controller.signal, maxTokens);
+    if (!reply.trim()) throw serviceUnavailable("The AI tutor returned an empty response. Please try again.");
+
+    parsed = parseLessonSpec(reply, {
+      maxBlocks: planEntitlements(plan).maxBlocksPerLesson,
+      maxChars: planEntitlements(plan).maxLessonCharacters,
+      fallbackText: reply,
+    });
+    if (!parsed.ok) {
+      // One repair attempt: models frequently wrap JSON in prose or emit quiz
+      // questions outside a quiz block. Never show the student raw JSON.
+      const repaired = await repairLessonJson(messages, reply, parsed.error, model, controller.signal, maxTokens);
+      if (repaired) {
+        const second = parseLessonSpec(repaired, {
+          maxBlocks: planEntitlements(plan).maxBlocksPerLesson,
+          maxChars: planEntitlements(plan).maxLessonCharacters,
+          fallbackText: repaired,
+        });
+        if (second.ok) parsed = second;
+      }
+    }
   } finally {
     clearTimeout(timeout);
     signal?.removeEventListener("abort", onAbort);
   }
-
-  if (!reply.trim()) throw serviceUnavailable("The AI tutor returned an empty response. Please try again.");
-
-  const parsed = parseLessonSpec(reply, {
-    maxBlocks: planEntitlements(plan).maxBlocksPerLesson,
-    maxChars: planEntitlements(plan).maxLessonCharacters,
-    fallbackText: reply,
-  });
+  if (!parsed) throw serviceUnavailable("The AI tutor could not build a lesson. Please try again.");
   const lesson = parsed.lesson ?? {
     schemaVersion: AILE_SCHEMA_VERSION,
     title: "Explanation",

@@ -82,11 +82,19 @@ export const pollCreateSchema = z.object({
 });
 export const reactionSchema = z.object({ emoji: z.string().min(1).max(10) });
 export const friendRequestSchema = z.object({ username: z.string().trim().min(3).max(24) });
+/** Optional text fields arrive as "" from HTML forms; treat that as "not set". */
+const optionalText = <T extends z.ZodTypeAny>(schema: T) =>
+  z.preprocess((value) => (typeof value === "string" && value.trim() === "" ? undefined : value), schema);
+
 export const groupCreateSchema = z.object({
-  name: z.string().trim().min(3).max(80), description: z.string().max(1000).optional(),
-  avatarUrl: z.string().url().max(500).optional(), category: z.string().trim().min(2).max(40).default("academic"),
-  subject: z.string().trim().min(2).max(60).optional(), visibility: z.enum(GROUP_VISIBILITY).default("public"),
-  joinPolicy: z.enum(JOIN_POLICIES).default("request"), rules: z.string().max(2000).optional(),
+  name: z.string().trim().min(3, "Group name needs at least 3 characters").max(80),
+  description: optionalText(z.string().trim().max(1000).optional()),
+  avatarUrl: optionalText(z.string().url().max(500).optional()),
+  category: optionalText(z.string().trim().min(2).max(40)).default("academic"),
+  subject: optionalText(z.string().trim().min(2, "Subject needs at least 2 characters").max(60).optional()),
+  visibility: z.enum(GROUP_VISIBILITY).default("public"),
+  joinPolicy: z.enum(JOIN_POLICIES).default("request"),
+  rules: optionalText(z.string().trim().max(2000).optional()),
 });
 export const groupUpdateSchema = groupCreateSchema.partial().extend({ status: z.enum(["active", "archived"]).optional() });
 export const reportSchema = z.object({

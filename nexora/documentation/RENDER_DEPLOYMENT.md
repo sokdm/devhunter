@@ -72,8 +72,11 @@ The frontends need the API's URL, so create the API first.
    | `SMTP_USER` | Your SMTP username |
    | `SMTP_PASS` | Your SMTP password / app password |
    | `EMAIL_FROM_NAME` | `Nexora` |
-   | `EMAIL_FROM_ADDRESS` | Sender address matching your provider (e.g. `no-reply@your-domain.com`) |
+   | `EMAIL_FROM_ADDRESS` | Sender address matching your provider (e.g. `no-reply@your-domain.com`) — Gmail rejects a From address it does not own |
    | `OPENROUTER_API_KEY` | Required — the tutor and Tessa voice use this server-side key (§7) |
+   | `CLOUDINARY_CLOUD_NAME` | Optional — enables profile/group photo uploads |
+   | `CLOUDINARY_API_KEY` | Optional — with the two other Cloudinary values |
+   | `CLOUDINARY_API_SECRET` | Optional — uploads stay disabled (503) until all three are set |
    | `OPENROUTER_MODEL` | Optional — default `openai/gpt-4o-mini` |
    | `OPENROUTER_TTS_MODEL` | Optional — default `elevenlabs/eleven-v3-conversational` |
    | `OPENROUTER_TTS_VOICE` | Optional — default `sarah` |
@@ -199,6 +202,8 @@ works without it.
 | Admin console says "API unavailable" | The admin console still uses `NEXT_PUBLIC_API_URL`, which is baked in at build time — fix the variable and **Manual Deploy**. |
 | Logged-in pages bounce to `/login` | `ALLOWED_ORIGINS` doesn't include the frontend URL (copy it exactly, no trailing slash). |
 | No verification / reset emails | SMTP variables missing or wrong. Check the API Logs for `SMTP not configured — email not sent`. Use an App Password for Gmail, not the account password. |
+| "Image uploads are not configured yet" on the profile page | Add `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` to the **API** service and restart. Until then the profile page keeps accepting an image link. |
+| Profile photo upload fails with "The image service rejected that upload" | Cloudinary API key/secret pair is wrong, or the Cloudinary account is restricted. The message after the colon is Cloudinary's own reason. |
 | AI Tutor or Tessa says "not ready on the server" | `OPENROUTER_API_KEY` is missing from the API service, or OpenRouter rejected it. Check the API logs; the student-facing banner only appears when the API answers with an empty model list. |
 | Everything is slow on the first request | Free-tier services spin down after 15 min idle. Use Starter for a real launch. |
 | Battles / matchmaking misbehave after scaling | Socket.IO state is in-memory — run **exactly one instance** of `nexora-api` until a Redis adapter is added. |

@@ -23,10 +23,15 @@ export default function GroupsPage() {
 
   const create = async () => {
     try {
-      const g = await communityApi.createGroup(form);
+      // Optional fields are omitted rather than sent as "" so the API's
+      // min-length rules only apply when the student actually typed something.
+      const payload = Object.fromEntries(
+        Object.entries(form).filter(([, value]) => typeof value !== "string" || value.trim() !== ""),
+      );
+      const g = await communityApi.createGroup(payload);
       setShowCreate(false);
       window.location.href = `/groups/${g._id}`;
-    } catch (e: any) { setError(e.message); }
+    } catch (e) { setError(e instanceof Error ? e.message : "The group could not be created."); }
   };
 
   const GroupCard = ({ g }: { g: GroupData }) => (

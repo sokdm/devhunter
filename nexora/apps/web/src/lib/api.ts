@@ -4,9 +4,17 @@ import { CLIENT_API_BASE } from "./api-base";
 const API_URL = CLIENT_API_BASE;
 
 export class ApiRequestError extends Error {
-  constructor(public status: number, public code: string, message: string) {
+  constructor(public status: number, public code: string, message: string, public details?: Record<string, string[] | string>) {
     super(message);
   }
+}
+
+/** "Validation failed: subject: Subject needs at least 2 characters" */
+function fieldDetail(details: unknown): string {
+  if (!details || typeof details !== "object") return "";
+  return Object.entries(details as Record<string, unknown>)
+    .map(([field, issues]) => `${field}: ${Array.isArray(issues) ? issues.join(", ") : String(issues)}`)
+    .join("; ");
 }
 
 /**
@@ -33,9 +41,20 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
     ...init,
   });
-  const json = (await res.json().catch(() => ({}))) as { success?: boolean; data?: T; error?: { code?: string; message?: string } };
+  const json = (await res.json().catch(() => ({}))) as {
+    success?: boolean;
+    data?: T;
+    error?: { code?: string; message?: string; details?: Record<string, string[] | string> };
+  };
   if (!res.ok || json.success === false) {
-    throw new ApiRequestError(res.status, json.error?.code ?? "REQUEST_FAILED", json.error?.message ?? `Request failed (${res.status})`);
+    const message = json.error?.message ?? `Request failed (${res.status})`;
+    const detail = fieldDetail(json.error?.details);
+    throw new ApiRequestError(
+      res.status,
+      json.error?.code ?? "REQUEST_FAILED",
+      detail ? `${message}: ${detail}` : message,
+      json.error?.details,
+    );
   }
   return json.data as T;
 }
@@ -52,6 +71,13 @@ export interface SessionUser {
   currentStreak: number; country?: string; preferredLanguage?: string; avatarUrl?: string;
   subjectsOfInterest?: string[]; learningGoals?: string[]; educationLevel?: string;
 }
+
+export const mediaApi = {
+  status: () => api.get<{ configured: boolean }>("/media/status"),
+  uploadImage: (image: string, folder: "avatars" | "groups" | "lessons" = "avatars") =>
+    api.post<{ url: string; publicId: string }>("/media/image", { image, folder }),
+  uploadAvatar: (image: string) => api.post<{ url: string; user: SessionUser }>("/media/avatar", { image }),
+};
 
 export const authApi = {
   register: (body: unknown) => api.post<{ user: SessionUser; emailVerificationSent: boolean }>("/auth/register", body),

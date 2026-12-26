@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { planHasFeature } from "@nexora/shared";
 
 /**
  * Backend enforcement for daily allowances. The Mongoose models are mocked so
@@ -78,9 +79,12 @@ describe("visual lesson and quiz enforcement", () => {
 });
 
 describe("model access", () => {
-  it("never lets the UI bypass server-side model restrictions", () => {
+  it("lets every plan choose a model and keeps premium access plan-gated", () => {
     expect(effectiveDailyAiLimit("free", 20)).toBe(20);
-    expect(modelSelectionDenial("free", "anthropic/claude-sonnet-4.5", "openai/gpt-4o-mini")).toBeTruthy();
+    expect(modelSelectionDenial("free", "anthropic/claude-sonnet-4.5", "openai/gpt-4o-mini")).toBeNull();
     expect(modelSelectionDenial("pro", "anthropic/claude-sonnet-4.5", "openai/gpt-4o-mini")).toBeNull();
+    // The premium gate is enforced separately from the selection gate.
+    expect(planHasFeature("free", "premium_models")).toBe(false);
+    expect(planHasFeature("pro", "premium_models")).toBe(true);
   });
 });

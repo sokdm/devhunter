@@ -30,6 +30,8 @@ import { TUTOR_LEVELS, TUTOR_MODES, type ClientLesson, type QuizGrade } from "@n
 import {
   TutorApiError,
   fetchSpeech,
+  humanizeJsonText,
+  sanitizeLessonForDisplay,
   streamChat,
   streamLesson,
   transcribeAudio,
@@ -162,7 +164,9 @@ export function TutorChat() {
 
   const features = entitlements?.features ?? {};
   const planName = entitlements?.name ?? "Free";
+  // Every plan can pick a model; only the premium ones stay plan-gated.
   const canSelectModel = Boolean(features.manual_model_selection);
+  const canUsePremiumModels = Boolean(features.premium_models);
   const canUpload = Boolean(features.uploads);
   const canQuiz = Boolean(features.quizzes);
   const canVisual = Boolean(features.visual_lessons);
@@ -257,13 +261,13 @@ export function TutorChat() {
     if (!message.lessonId || message.lesson) return;
     const cached = lessonCache.current.get(message.lessonId);
     if (cached) {
-      setMessages((list) => list.map((item) => (item.id === message.id ? { ...item, lesson: cached.lesson } : item)));
+      setMessages((list) => list.map((item) => (item.id === message.id ? { ...item, lesson: sanitizeLessonForDisplay(cached.lesson) } : item)));
       return;
     }
     const detail = await tutorApi.lesson(message.lessonId).catch(() => null);
     if (!detail) return;
     lessonCache.current.set(message.lessonId, detail);
-    setMessages((list) => list.map((item) => (item.id === message.id ? { ...item, lesson: detail.lesson } : item)));
+    setMessages((list) => list.map((item) => (item.id === message.id ? { ...item, lesson: sanitizeLessonForDisplay(detail.lesson) } : item)));
   }
 
   async function openConversation(id: string) {
@@ -277,7 +281,7 @@ export function TutorChat() {
       const mapped: UiMessage[] = data.messages.map((message: ChatMessageRecord) => ({
         id: message.id,
         role: message.role,
-        content: message.content,
+        content: message.role === "assistant" ? humanizeJsonText(message.content) : message.content,
         lessonId: message.lessonId,
         createdAt: message.createdAt,
       }));
@@ -408,11 +412,19 @@ export function TutorChat() {
 
     try {
       if (settings.visual && canVisual) {
+        // A degraded payload whose text is still JSON must never reach the
+        // student; in that case we re-answer through the plain chat stream.
+        let needsPlainAnswer = false;
         try {
           await streamLesson(body, {
             signal: controller.signal,
             onStage: (next, message) => setStage(message || STAGE_COPY[next] || "Working…"),
             onLesson: (payload: LessonResponse) => {
+              const looksUnstructured = /^\s*[[{]/.test(payload.lesson.plainText ?? "");
+              if (payload.degraded && looksUnstructured) {
+                needsPlainAnswer = true;
+                return;
+              }
               replaceAssistant({
                 pending: false,
                 content: payload.lesson.plainText,
@@ -436,9 +448,24 @@ export function TutorChat() {
                 attempts: [],
               });
               if (settings.readAloud) void speak({ id: assistantId, role: "assistant", content: payload.lesson.plainText });
-              if (payload.degraded) setError("The AI reply could not be fully structured, so it is shown as plain text.");
+              if (payload.degraded) setError("That answer came back without visuals, so it is shown as plain text.");
             },
           });
+          if (needsPlainAnswer) {
+            let plain = "";
+            await streamChat({ ...body, channel: options.voice ? "voice" : "text" }, {
+              signal: controller.signal,
+              onText: (chunk) => {
+                plain += chunk;
+                replaceAssistant({ content: plain, pending: true });
+              },
+              onDone: (payload) => {
+                replaceAssistant({ content: plain || "Let me explain that again in plain words.", pending: false });
+                if (payload.conversationId) setConversationId(payload.conversationId);
+              },
+            });
+            if (!plain) replaceAssistant({ content: "Let me explain that again in plain words.", pending: false });
+          }
         } catch (lessonError) {
           if (controller.signal.aborted) throw lessonError;
           const status = lessonError instanceof TutorApiError ? lessonError.status : 0;
@@ -577,8 +604,9 @@ export function TutorChat() {
   async function openSavedLesson(id: string) {
     try {
       const detail = await tutorApi.lesson(id);
-      lessonCache.current.set(id, detail);
-      setViewingLesson(detail);
+      const safe = { ...detail, lesson: sanitizeLessonForDisplay(detail.lesson) };
+      lessonCache.current.set(id, safe);
+      setViewingLesson(safe);
       setShowRail(false);
     } catch (lessonError) {
       setError(lessonError instanceof Error ? lessonError.message : "That lesson could not be opened.");
@@ -614,7 +642,7 @@ export function TutorChat() {
   return (
     <div className="flex h-full min-h-0 flex-col md:-mx-6 md:-my-6 md:h-[calc(100dvh-8.5rem)] md:py-0">
       {/* Top bar */}
-      <div className="flex shrink-0 items-center gap-2 border-b border-mist-200 bg-white/80 px-3 py-2.5 backdrop-blur dark:border-ink-700 dark:bg-ink-950/80 sm:px-4">
+      <div className="flex shrink-0 items-center gap-2 border-b border-mist-200 bg-white/80 px-3 py-2 backdrop-blur dark:border-ink-700 dark:bg-ink-950/80 sm:px-4">
         <button type="button" onClick={() => setShowRail(true)} aria-label="Open conversations" className="rounded-lg p-2 text-ink-700 hover:bg-mist-100 dark:text-mist-200 dark:hover:bg-ink-800 lg:hidden">
           <Menu size={18} />
         </button>
@@ -623,7 +651,14 @@ export function TutorChat() {
             <p className="truncate text-sm font-bold text-ink-900 dark:text-white">
               {conversations.find((item) => item.id === conversationId)?.title ?? "New chat"}
             </p>
-            <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-brand-700 dark:bg-brand-900/50 dark:text-brand-200">{planName}</span>
+            <button
+              type="button"
+              onClick={() => setShowControls((value) => !value)}
+              aria-label={`Open learning controls (${planName} plan)`}
+              className="rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-brand-700 transition hover:bg-brand-100 dark:bg-brand-900/50 dark:text-brand-200 dark:hover:bg-brand-900"
+            >
+              {planName}
+            </button>
           </div>
           <p className="truncate text-[11px] text-ink-700/60 dark:text-mist-200/70">
             {connection !== "ready"
@@ -687,17 +722,25 @@ export function TutorChat() {
                   value={settings.model}
                   disabled={!canSelectModel}
                   onChange={(event) => setSettings({ ...settings, model: event.target.value })}
-                  title={canSelectModel ? undefined : "Model selection is available on Go and above"}
-                  className="rounded-lg border border-mist-200 bg-white px-2 py-1 text-xs font-normal disabled:opacity-60 dark:border-ink-700 dark:bg-ink-950 dark:text-white"
+                  title={canSelectModel ? undefined : "Model selection is unavailable on this plan"}
+                  className="max-w-[13rem] rounded-lg border border-mist-200 bg-white px-2 py-1 text-xs font-normal disabled:opacity-60 dark:border-ink-700 dark:bg-ink-950 dark:text-white"
                 >
-                  {models.slice(0, 12).map((model) => (
-                    <option key={model.id} value={model.id}>{model.name ?? model.id}{model.premium ? " ★" : ""}</option>
+                  {models.slice(0, 16).map((model) => (
+                    <option key={model.id} value={model.id} disabled={Boolean(model.premium) && !canUsePremiumModels}>
+                      {model.name ?? model.id}{model.premium ? (canUsePremiumModels ? " ★" : " ★ premium") : ""}
+                    </option>
                   ))}
                 </select>
               </label>
             )}
           </div>
-          {!canSelectModel && <p className="mt-2 text-[11px] text-ink-700/60 dark:text-mist-200/70">Manual model selection is a paid capability — the Free plan always uses Nexora&apos;s default model.</p>}
+          {models.length > 0 && (
+            <p className="mt-2 text-[11px] text-ink-700/60 dark:text-mist-200/70">
+              {canUsePremiumModels
+                ? "Pick any model — premium models are included in your plan."
+                : "Premium models (★) unlock with Pro or Plus; the standard models are yours to choose."}
+            </p>
+          )}
         </div>
       )}
 
@@ -780,7 +823,7 @@ export function TutorChat() {
         {/* Conversation column */}
         <div className="flex min-w-0 flex-1 flex-col bg-white dark:bg-ink-950">
           <div className="min-h-0 flex-1 overflow-y-auto">
-            <div className="mx-auto w-full max-w-3xl px-3 py-4 sm:px-6">
+            <div className="mx-auto w-full max-w-3xl px-3 pb-8 pt-4 sm:px-6">
               {connection !== "ready" && connection !== "checking" && (
                 <div role="alert" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-100">
                   {connection === "signed_out" ? (
@@ -1006,9 +1049,9 @@ export function TutorChat() {
                               ? "Waiting for the Nexora API…"
                               : connection === "checking"
                                 ? "Connecting…"
-                                : "Ask Tessa anything about your studies…"
+                                : "Ask Tessa…"
                     }
-                    className="max-h-48 min-h-[2.5rem] flex-1 resize-none bg-transparent px-1 py-2 text-[0.9375rem] text-ink-900 placeholder:text-mist-300 focus:outline-none dark:text-white dark:placeholder:text-ink-600"
+                    className="max-h-48 min-h-[2.75rem] flex-1 resize-none bg-transparent px-1 py-3 text-base leading-6 text-ink-900 placeholder:text-mist-300 focus:outline-none dark:text-white dark:placeholder:text-ink-600"
                   />
                   <div className="flex items-center gap-0.5 pb-0.5">
                     <button
@@ -1035,7 +1078,7 @@ export function TutorChat() {
                 </div>
                 {recording && <p className="px-2 pb-1 text-[11px] font-semibold text-red-600 dark:text-red-300">Recording {String(Math.floor(seconds / 60)).padStart(2, "0")}:{String(seconds % 60).padStart(2, "0")} — tap the square to send</p>}
               </form>
-              <p className="mt-1.5 px-1 text-center text-[10px] text-ink-700/50 dark:text-mist-200/50">
+              <p className="mt-1.5 hidden px-1 text-center text-[10px] text-ink-700/50 dark:text-mist-200/50 sm:block">
                 Tessa teaches, never does assessed work for you. Voice transcription uses OpenRouter; check important answers against your textbook.
               </p>
             </div>
