@@ -15,6 +15,21 @@ export function scopeQuery(scope: Scope): Record<string, unknown> {
 }
 
 export async function listChannels() {
+  const channels = await Channel.find({ status: "active" }).sort({ position: 1, name: 1 }).lean();
+  if (channels.length) return channels;
+  // Self-healing world chat: a fresh database (or one seeded before Prompt 3)
+  // should still give every student a community the moment they sign in.
+  const { INITIAL_CHANNELS } = await import("@nexora/shared");
+  await Channel.insertMany(
+    INITIAL_CHANNELS.map((channel, index) => ({
+      name: channel.name,
+      slug: channel.slug,
+      description: channel.description,
+      category: channel.category,
+      position: index,
+    })),
+    { ordered: false },
+  ).catch(() => undefined);
   return Channel.find({ status: "active" }).sort({ position: 1, name: 1 }).lean();
 }
 
@@ -111,7 +126,7 @@ async function notifyMentionsAndReplies(scope: Scope, doc: any, me: IUser) {
 }
 
 async function loadAndPopulate(id: Types.ObjectId) {
-  return ChatMessage.findById(id).populate("author", "username displayName avatarUrl country totalXp currentStreak privacy").lean();
+  return ChatMessage.findById(id).populate("author", "username displayName avatarUrl country totalXp currentStreak privacy verified role").lean();
 }
 
 export async function sendMessage(me: IUser, scope: Scope, data: { content: string; replyTo?: string; kind?: string; resource?: { name: string; url: string; kind: string } }) {
@@ -120,7 +135,12 @@ export async function sendMessage(me: IUser, scope: Scope, data: { content: stri
   if (!rateLimitChat(String(me._id))) throw Object.assign(new Error("You are sending messages too quickly. Please slow down."), { status: 429 });
   const recent = await ChatMessage.find(scopeQuery(scope)).sort({ createdAt: -1 }).limit(10).lean();
   if (isSpammyRecent(recent.map((r) => ({ createdAt: r.createdAt! })), 60_000, 6)) throw Object.assign(new Error("You are posting too often. Please wait a moment before posting again."), { status: 429 });
-  screenOrThrow(data.content);
+  const kind = data.kind ?? "text";
+  const content = (data.content ?? "").trim();
+  const mediaKind = kind === "resource" || kind === "image" || kind === "voice";
+  if (!content && !(mediaKind && data.resource)) throw Object.assign(new Error("Write a message or attach something first"), { status: 400 });
+  if (mediaKind && !data.resource) throw Object.assign(new Error("This message needs an attachment"), { status: 400 });
+  screenOrThrow(content || data.resource?.name || kind);
   if (scope.type === "channel") {
     const channel = await Channel.findById(scope.id);
     if (!channel || channel.status === "archived") throw Object.assign(new Error("Channel not found or archived"), { status: 404 });
@@ -133,11 +153,10 @@ export async function sendMessage(me: IUser, scope: Scope, data: { content: stri
     if (!parent) throw Object.assign(new Error("Reply target not found"), { status: 404 });
     if (await findBlockedPair(me._id, parent.author)) throw Object.assign(new Error("You cannot reply to this message"), { status: 403 });
   }
-  if (data.resource && (data.kind ?? "text") !== "resource") throw Object.assign(new Error("Resource details require a resource message"), { status: 400 });
-  if (data.kind === "resource" && !data.resource) throw Object.assign(new Error("Resource details are required"), { status: 400 });
+  if (data.resource && !mediaKind) throw Object.assign(new Error("Attachments require an attachment message type"), { status: 400 });
   const doc = await ChatMessage.create({
-    ...scopeQuery(scope), author: me._id, content: data.content.trim().slice(0, 2000),
-    kind: data.kind ?? "text", replyTo: data.replyTo ? new Types.ObjectId(data.replyTo) : undefined,
+    ...scopeQuery(scope), author: me._id, content: content.slice(0, 2000),
+    kind, replyTo: data.replyTo ? new Types.ObjectId(data.replyTo) : undefined,
     resource: data.resource ? { name: data.resource.name.slice(0, 200), url: data.resource.url.slice(0, 500), kind: data.resource.kind ?? "link" } : undefined,
   });
   const populated = await loadAndPopulate(doc._id);

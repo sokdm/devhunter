@@ -70,12 +70,22 @@ export const channelCreateSchema = z.object({
   rules: z.string().max(2000).optional(),
 });
 export const channelUpdateSchema = channelCreateSchema.partial().extend({ status: z.enum(["active", "archived"]).optional() });
-export const messageCreateSchema = z.object({
-  content: z.string().trim().min(1).max(2000),
-  replyTo: z.string().regex(/^[a-f\\d]{24}$/i).optional(),
-  kind: z.enum(["text", "resource"]).default("text"),
-  resource: z.object({ name: z.string().trim().min(1).max(200), url: z.string().url().max(500), kind: z.string().trim().min(1).max(40) }).optional(),
-});
+export const CHAT_MESSAGE_KINDS = ["text", "resource", "image", "voice", "sticker"] as const;
+export const messageCreateSchema = z
+  .object({
+    content: z.string().trim().max(2000).optional(),
+    replyTo: z.string().regex(/^[a-f\\d]{24}$/i).optional(),
+    kind: z.enum(CHAT_MESSAGE_KINDS).default("text"),
+    resource: z.object({ name: z.string().trim().min(1).max(200), url: z.string().url().max(500), kind: z.string().trim().min(1).max(40) }).optional(),
+  })
+  .superRefine((value, ctx) => {
+    const hasText = Boolean(value.content && value.content.trim());
+    const needsMedia = value.kind === "resource" || value.kind === "image" || value.kind === "voice";
+    if (!hasText && !needsMedia) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Write something first", path: ["content"] });
+    if (needsMedia && !value.resource) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "This message type needs an attachment", path: ["resource"] });
+    if (value.kind === "text" && value.resource) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Text messages cannot carry an attachment", path: ["resource"] });
+    if (value.kind === "sticker" && !hasText) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Choose a sticker", path: ["content"] });
+  });
 export const pollCreateSchema = z.object({
   question: z.string().trim().min(3).max(200),
   options: z.array(z.string().trim().min(1).max(80)).min(2).max(6),

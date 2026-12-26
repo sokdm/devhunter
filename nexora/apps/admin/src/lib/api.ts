@@ -15,7 +15,7 @@ export const adminApi = {
   stats: () => request<{ users: number; verified: number; publishedCourses: number; upcomingCompetitions: number; activeLast7Days: number }>("/admin/stats"),
   users: (page = 1, limit = 20) => request<{ data: AdminUser[]; meta: { page: number; limit: number; total: number; totalPages: number } }>(`/admin/users?page=${page}&limit=${limit}`),
 };
-export interface AdminUser { id?: string; username: string; displayName: string; email: string; role: string; status: string; plan?: string; emailVerified: boolean; totalXp: number; currentStreak: number; createdAt?: string; lastLoginAt?: string }
+export interface AdminUser { id?: string; username: string; displayName: string; email: string; role: string; status: string; plan?: string; emailVerified: boolean; verified?: boolean; totalXp: number; currentStreak: number; createdAt?: string; lastLoginAt?: string }
 
 export const adminLearningApi = {
   subjects: () => request<{ data: { id: string; name: string; category: string; description?: string }[] }>("/subjects?page=1&limit=100"),
@@ -54,4 +54,17 @@ export const adminGamificationApi = {
   suspendUser: (id: string) => request(`/admin/users/${id}/suspend`, { method: "POST", body: "{}" }),
   restoreUser: (id: string) => request(`/admin/users/${id}/restore`, { method: "POST", body: "{}" }),
   setUserPlan: (id: string, plan: string) => request(`/admin/users/${id}/plan`, { method: "PATCH", body: JSON.stringify({ plan }) }),
+  setUserVerified: (id: string, verified: boolean) => request<{ ok: boolean; verified: boolean }>(`/admin/users/${id}/verify`, { method: "PATCH", body: JSON.stringify({ verified }) }),
+};
+
+export interface AdminChannel { id: string; name: string; slug: string; category: string; description: string; messages: number; lastMessageAt?: string | null }
+export interface AdminChatMessage {
+  id: string; content: string; kind: string; createdAt: string; pinned: boolean;
+  author: { id: string; displayName: string; username: string; verified?: boolean; avatar?: string | null };
+}
+export const adminCommunityApi = {
+  channels: () => request<{ channels: AdminChannel[] }>("/admin/community/channels"),
+  messages: (channelId: string) => request<{ messages: AdminChatMessage[] }>(`/admin/community/messages?channelId=${channelId}`),
+  broadcast: (body: { channelId: string; content: string; kind?: string; url?: string; name?: string; pin?: boolean }) =>
+    request<AdminChatMessage>("/admin/community/broadcast", { method: "POST", body: JSON.stringify(body) }),
 };

@@ -15,6 +15,7 @@ import {
   MessageSquarePlus,
   Mic,
   Paperclip,
+  Phone,
   Plus,
   RotateCcw,
   Settings2,
@@ -27,6 +28,7 @@ import {
   X,
 } from "lucide-react";
 import { TUTOR_LEVELS, TUTOR_MODES, type ClientLesson, type QuizGrade } from "@nexora/shared";
+import VoiceMode from "./voice-mode";
 import {
   TutorApiError,
   fetchSpeech,
@@ -151,6 +153,7 @@ export function TutorChat() {
   const [transcribing, setTranscribing] = useState(false);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [seconds, setSeconds] = useState(0);
+  const [voiceModeOpen, setVoiceModeOpen] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -670,6 +673,14 @@ export function TutorChat() {
                 : "Tessa · visual learning engine"}
           </p>
         </div>
+        <button
+          type="button"
+          onClick={() => setVoiceModeOpen(true)}
+          className="inline-flex items-center gap-1.5 rounded-full border border-brand-200 bg-brand-50 px-2.5 py-1.5 text-xs font-semibold text-brand-700 transition hover:bg-brand-100 dark:border-brand-800 dark:bg-brand-950/60 dark:text-brand-200"
+          aria-label="Start hands-free voice mode"
+        >
+          <Phone size={14} aria-hidden /> <span className="hidden sm:inline">Voice mode</span>
+        </button>
         <button type="button" onClick={() => setShowControls((value) => !value)} aria-expanded={showControls} className="inline-flex items-center gap-1.5 rounded-full border border-mist-200 px-2.5 py-1.5 text-xs font-semibold text-ink-700 transition hover:bg-mist-50 dark:border-ink-700 dark:text-mist-200 dark:hover:bg-ink-800">
           <Settings2 size={14} aria-hidden /> <span className="hidden sm:inline">Learning controls</span>
         </button>
@@ -1130,6 +1141,31 @@ export function TutorChat() {
       {activeModel?.premium && !features.premium_models && (
         <p className="sr-only">Premium models require a higher plan.</p>
       )}
+
+      <VoiceMode
+        open={voiceModeOpen}
+        conversationId={conversationId}
+        settings={{
+          mode: settings.mode,
+          level: settings.level,
+          subject: settings.subject,
+          depth: settings.depth,
+          practiceMode: settings.practiceMode,
+          model: canSelectModel ? settings.model : undefined,
+        }}
+        onConversationId={(next) => { setConversationId(next); void refreshHistory(); }}
+        onExchange={(userText, assistantText) => {
+          setMessages((current) => [
+            ...current,
+            { id: `voice-user-${Date.now()}`, role: "user", content: userText },
+            { id: `voice-assistant-${Date.now()}`, role: "assistant", content: assistantText },
+          ]);
+        }}
+        onClose={() => {
+          setVoiceModeOpen(false);
+          if (conversationId) void openConversation(conversationId).catch(() => undefined);
+        }}
+      />
     </div>
   );
 }
