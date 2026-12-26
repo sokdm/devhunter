@@ -122,6 +122,9 @@ function loadStoredSettings(): Settings {
       level: TUTOR_LEVELS.includes(parsed.level as never) ? String(parsed.level) : DEFAULT_SETTINGS.level,
       mode: TUTOR_MODES.includes(parsed.mode as never) ? String(parsed.mode) : DEFAULT_SETTINGS.mode,
       depth: parsed.depth === "quick" || parsed.depth === "deep" ? parsed.depth : "standard",
+      // Only send a model the API could recognise; anything else (an old label,
+      // a name with spaces) is dropped so the plan default is used instead.
+      model: typeof parsed.model === "string" && /^[a-zA-Z0-9._:/@+-]{1,120}$/.test(parsed.model.trim()) ? parsed.model.trim() : "",
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -405,7 +408,7 @@ export function TutorChat() {
       subject: settings.subject.trim() || undefined,
       depth: settings.depth,
       practiceMode: settings.practiceMode || undefined,
-      model: canSelectModel ? settings.model || undefined : undefined,
+      model: canSelectModel && /^[a-zA-Z0-9._:/@+-]{1,120}$/.test(settings.model) ? settings.model : undefined,
       attachmentIds: attachmentIds.length ? attachmentIds : undefined,
     };
 
@@ -1166,7 +1169,7 @@ export function TutorChat() {
           subject: settings.subject,
           depth: settings.depth,
           practiceMode: settings.practiceMode,
-          model: canSelectModel ? settings.model : undefined,
+          model: canSelectModel && /^[a-zA-Z0-9._:/@+-]{1,120}$/.test(settings.model) ? settings.model : undefined,
         }}
         onConversationId={(next) => { setConversationId(next); void refreshHistory(); }}
         onExchange={(userText, assistantText) => {

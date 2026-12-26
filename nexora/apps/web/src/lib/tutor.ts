@@ -50,9 +50,23 @@ export function sanitizeLessonForDisplay(lesson: ClientLesson): ClientLesson {
 }
 
 export class TutorApiError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(public status: number, message: string, public details?: Record<string, string[] | string>) {
     super(message);
   }
+}
+
+/**
+ * Keeps the API's field-level validation details in the message, so a problem
+ * reads "Validation failed: model: Invalid model id" instead of a blank
+ * "Validation failed" the student cannot act on.
+ */
+function apiErrorMessage(status: number, error?: { message?: string; details?: Record<string, string[] | string> }, fallback?: string): string {
+  const message = error?.message ?? fallback ?? `Request failed (${status})`;
+  if (!error?.details) return message;
+  const detail = Object.entries(error.details)
+    .map(([field, issues]) => `${field}: ${Array.isArray(issues) ? issues.join(", ") : String(issues)}`)
+    .join("; ");
+  return detail ? `${message}: ${detail}` : message;
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -61,9 +75,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
     ...init,
   });
-  const json = (await res.json().catch(() => ({}))) as { success?: boolean; data?: T; error?: { message?: string } };
+  const json = (await res.json().catch(() => ({}))) as { success?: boolean; data?: T; error?: { message?: string; details?: Record<string, string[] | string> } };
   if (!res.ok || json.success === false) {
-    throw new TutorApiError(res.status, json.error?.message ?? `Request failed (${res.status})`);
+    throw new TutorApiError(res.status, apiErrorMessage(res.status, json.error), json.error?.details);
   }
   return json.data as T;
 }
@@ -299,8 +313,8 @@ export async function streamLesson(
     signal: handlers.signal,
   });
   if (!res.ok) {
-    const json = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
-    throw new TutorApiError(res.status, json.error?.message ?? `The learning engine is unavailable (${res.status}).`);
+    const json = (await res.json().catch(() => ({}))) as { error?: { message?: string; details?: Record<string, string[] | string> } };
+    throw new TutorApiError(res.status, apiErrorMessage(res.status, json.error, `The learning engine is unavailable (${res.status}).`), json.error?.details);
   }
   let lesson: LessonResponse | null = null;
   let error: string | null = null;
@@ -335,8 +349,8 @@ export async function streamChat(
     signal: handlers.signal,
   });
   if (!res.ok) {
-    const json = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
-    throw new TutorApiError(res.status, json.error?.message ?? `The AI tutor is unavailable (${res.status}).`);
+    const json = (await res.json().catch(() => ({}))) as { error?: { message?: string; details?: Record<string, string[] | string> } };
+    throw new TutorApiError(res.status, apiErrorMessage(res.status, json.error, `The AI tutor is unavailable (${res.status}).`), json.error?.details);
   }
   await consumeSse(res, (payload) => {
     if (typeof payload.text === "string") handlers.onText(payload.text);

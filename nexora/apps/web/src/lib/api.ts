@@ -80,12 +80,38 @@ export const mediaApi = {
   uploadFile: (dataUrl: string) => api.post<{ url: string; publicId: string }>("/media/file", { dataUrl }),
 };
 
+/**
+ * Session lookups are shared across the whole page. The shell, the public
+ * header and several pages each ask for the current user; without this they
+ * fire three identical `/auth/me` round-trips on every navigation, which is
+ * most of the "the site feels slow" latency.
+ */
+const SESSION_TTL_MS = 20_000;
+let sessionRequest: Promise<{ user: SessionUser }> | null = null;
+let sessionFetchedAt = 0;
+
+export function invalidateSession(): void {
+  sessionRequest = null;
+  sessionFetchedAt = 0;
+}
+
+function currentSession(): Promise<{ user: SessionUser }> {
+  const fresh = sessionRequest && Date.now() - sessionFetchedAt < SESSION_TTL_MS;
+  if (fresh) return sessionRequest as Promise<{ user: SessionUser }>;
+  sessionFetchedAt = Date.now();
+  sessionRequest = api.get<{ user: SessionUser }>("/auth/me").catch((error) => {
+    invalidateSession();
+    throw error;
+  });
+  return sessionRequest;
+}
+
 export const authApi = {
-  register: (body: unknown) => api.post<{ user: SessionUser; emailVerificationSent: boolean }>("/auth/register", body),
-  login: (body: unknown) => api.post<{ user: SessionUser; dailyReward?: { dayKey: string; xpAwarded: number } }>("/auth/login", body),
-  logout: () => api.post<{ loggedOut: boolean }>("/auth/logout"),
-  me: () => api.get<{ user: SessionUser }>("/auth/me"),
-  refresh: () => api.post<{ user: SessionUser }>("/auth/refresh"),
+  register: (body: unknown) => api.post<{ user: SessionUser; emailVerificationSent: boolean }>("/auth/register", body).finally(invalidateSession),
+  login: (body: unknown) => api.post<{ user: SessionUser; dailyReward?: { dayKey: string; xpAwarded: number } }>("/auth/login", body).finally(invalidateSession),
+  logout: () => api.post<{ loggedOut: boolean }>("/auth/logout").finally(invalidateSession),
+  me: currentSession,
+  refresh: () => api.post<{ user: SessionUser }>("/auth/refresh").finally(invalidateSession),
   verifyEmail: (token: string) => api.post<{ verified: boolean }>("/auth/verify-email", { token }),
   forgotPassword: (email: string) => api.post<{ sent: boolean }>("/auth/forgot-password", { email }),
   resetPassword: (body: { email: string; code: string; password: string }) => api.post<{ reset: boolean }>("/auth/reset-password", body),
