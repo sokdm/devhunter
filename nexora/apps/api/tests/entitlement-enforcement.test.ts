@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { planHasFeature } from "@nexora/shared";
+import { planEntitlements, planHasFeature } from "@nexora/shared";
 
 /**
  * Backend enforcement for daily allowances. The Mongoose models are mocked so
@@ -36,13 +36,13 @@ describe("daily AI message enforcement", () => {
   });
 
   it("rolls back and rejects once the allowance is exceeded", async () => {
-    aiUsage.findOneAndUpdate.mockResolvedValue({ _id: "u1", count: 21 });
+    aiUsage.findOneAndUpdate.mockResolvedValue({ _id: "u1", count: planEntitlements("free").dailyAiMessages + 1 });
     await expect(consumeDailyAllowance("user-1", "aiMessages", "free")).rejects.toThrow(/Free plan/);
     expect(aiUsage.updateOne).toHaveBeenCalledWith({ _id: "u1" }, { $inc: { count: -1 } });
   });
 
   it("uses the plan-specific allowance for paid tiers", async () => {
-    const goLimit = 100;
+    const goLimit = planEntitlements("go").dailyAiMessages;
     // The counter is incremented before the check, so limit + 1 is rejected.
     aiUsage.findOneAndUpdate.mockResolvedValue({ _id: "u2", count: goLimit + 1 });
     await expect(consumeDailyAllowance("user-2", "aiMessages", "go")).rejects.toThrow(/Go plan/);
@@ -52,7 +52,7 @@ describe("daily AI message enforcement", () => {
 
   it("resolves the plan from the user record when it is not supplied", async () => {
     user.findById.mockReturnValue(chain({ plan: "pro" }));
-    aiUsage.findOneAndUpdate.mockResolvedValue({ _id: "u3", count: 299 });
+    aiUsage.findOneAndUpdate.mockResolvedValue({ _id: "u3", count: planEntitlements("pro").dailyAiMessages - 1 });
     await expect(consumeDailyAllowance("user-3", "aiMessages")).resolves.toBeUndefined();
     expect(user.findById).toHaveBeenCalledWith("user-3");
   });
@@ -60,13 +60,22 @@ describe("daily AI message enforcement", () => {
 
 describe("visual lesson and quiz enforcement", () => {
   it("blocks and rolls back exhausted visual lesson allowances", async () => {
-    counter.findOneAndUpdate.mockResolvedValue({ _id: "c1", visualLessons: 4, quizSubmissions: 0 });
+    counter.findOneAndUpdate.mockResolvedValue({
+      _id: "c1",
+      // The increment happens first, so limit + 1 is the rejected value.
+      visualLessons: planEntitlements("free").dailyVisualLessons + 1,
+      quizSubmissions: 0,
+    });
     await expect(consumeDailyAllowance("user-4", "visualLessons", "free")).rejects.toThrow(/visual lessons/);
     expect(counter.updateOne).toHaveBeenCalledWith({ _id: "c1" }, { $inc: { visualLessons: -1 } });
   });
 
   it("enforces quiz submission allowances separately", async () => {
-    counter.findOneAndUpdate.mockResolvedValue({ _id: "c2", visualLessons: 0, quizSubmissions: 3 });
+    counter.findOneAndUpdate.mockResolvedValue({
+      _id: "c2",
+      visualLessons: 0,
+      quizSubmissions: planEntitlements("free").dailyQuizSubmissions + 1,
+    });
     await expect(consumeDailyAllowance("user-5", "quizSubmissions", "free")).rejects.toThrow(/quiz submissions/);
     expect(counter.updateOne).toHaveBeenCalledWith({ _id: "c2" }, { $inc: { quizSubmissions: -1 } });
   });
@@ -79,10 +88,12 @@ describe("visual lesson and quiz enforcement", () => {
 });
 
 describe("model access", () => {
-  it("lets every plan choose a model and keeps premium access plan-gated", () => {
+  it("assigns Free a model and keeps model choice on paid plans", () => {
     expect(effectiveDailyAiLimit("free", 20)).toBe(20);
-    expect(modelSelectionDenial("free", "anthropic/claude-sonnet-4.5", "openai/gpt-4o-mini")).toBeNull();
-    expect(modelSelectionDenial("pro", "anthropic/claude-sonnet-4.5", "openai/gpt-4o-mini")).toBeNull();
+    const assigned = "qwen/qwen-2.5-7b-instruct";
+    expect(modelSelectionDenial("free", "openai/gpt-4o", assigned)).toContain("Free plan");
+    expect(modelSelectionDenial("free", assigned, assigned)).toBeNull();
+    expect(modelSelectionDenial("pro", "deepseek/deepseek-chat-v3.1", assigned)).toBeNull();
     // The premium gate is enforced separately from the selection gate.
     expect(planHasFeature("free", "premium_models")).toBe(false);
     expect(planHasFeature("pro", "premium_models")).toBe(true);

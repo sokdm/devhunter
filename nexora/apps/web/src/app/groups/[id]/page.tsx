@@ -20,7 +20,15 @@ export default function GroupDetailPage() {
   const [notice, setNotice] = useState("");
 
   const load = () => communityApi.getGroup(id).then(setData).catch((e) => setError(e.message));
-  useEffect(() => { void load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [id]);
+  useEffect(() => {
+    void load();
+    // Opening a group clears its unread badge; focusing the tab re-checks.
+    communityApi.markRead("group", id).catch(() => {});
+    const onFocus = () => { communityApi.markRead("group", id).catch(() => {}); };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+    /* eslint-disable-next-line react-hooks/exhaustive-deps */
+  }, [id]);
 
   if (!data) {
     return (

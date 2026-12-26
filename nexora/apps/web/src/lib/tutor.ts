@@ -221,7 +221,14 @@ export interface LessonRequest {
 export const tutorApi = {
   entitlements: () => request<EntitlementResponse>("/tutor/entitlements"),
   usage: () => request<TutorUsage>("/tutor/usage"),
-  models: () => request<{ models: { id: string; name?: string; premium: boolean; isDefault: boolean }[]; source: string }>("/tutor/models"),
+  models: () => request<{
+    models: { id: string; name: string; provider: string; summary?: string; premium: boolean; reasoning: boolean; isDefault: boolean; available: boolean }[];
+    source: string;
+    selection: boolean;
+    defaultModel: string;
+    reasoning: { perWindow: number; resetHours: number };
+    providers: string[];
+  }>("/tutor/models"),
   conversations: () => request<ConversationSummary[]>("/tutor/conversations"),
   messages: (id: string) => request<{ conversation: ConversationSummary; messages: ChatMessageRecord[]; hasMore: boolean }>(`/tutor/conversations/${id}/messages`),
   renameConversation: (id: string, title: string) => request<{ id: string; title: string }>(`/tutor/conversations/${id}`, { method: "PATCH", body: JSON.stringify({ title }) }),

@@ -3,7 +3,7 @@ export interface INotification { _id: Types.ObjectId; user: Types.ObjectId; type
 const schema = new Schema<INotification>(
   {
     user: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
-    type: { type: String, enum: ["daily_goal", "incomplete_lesson", "new_course", "exam_schedule", "exam_result", "revision", "ai_update", "quiz_result", "friend_request", "friend_accepted", "group_invite", "group_join_request", "group_membership", "mention", "reply", "reaction", "moderator_announcement", "community_update"], required: true, index: true },
+    type: { type: String, enum: ["daily_goal", "incomplete_lesson", "new_course", "exam_schedule", "exam_result", "revision", "ai_update", "quiz_result", "friend_request", "friend_accepted", "group_invite", "group_join_request", "group_membership", "mention", "reply", "reaction", "moderator_announcement", "community_update", "xp_award", "mission_claim", "level_up"], required: true, index: true },
     title: { type: String, required: true, maxlength: 160 }, body: { type: String, required: true, maxlength: 1000 },
     read: { type: Boolean, default: false }, dedupKey: { type: String }, data: { type: Schema.Types.Mixed, default: {} },
   },

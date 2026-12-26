@@ -17,16 +17,16 @@ const FREE_ENTITLEMENTS: EntitlementResponse = {
   rank: 0,
   features: {
     visual_lessons: true,
-    interactive_blocks: false,
+    interactive_blocks: true,
     simulations: false,
     quizzes: true,
     advanced_quizzes: false,
     flashcards: false,
-    charts: false,
-    diagrams: false,
-    images: false,
+    charts: true,
+    diagrams: true,
+    images: true,
     formulas: true,
-    manual_model_selection: true,
+    manual_model_selection: false,
     premium_models: false,
     save_lessons: false,
     bookmarks: false,
@@ -50,7 +50,17 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
     if (url.endsWith("/tutor/entitlements")) return envelope(FREE_ENTITLEMENTS);
-    if (url.endsWith("/tutor/models")) return envelope({ models: [{ id: "openai/gpt-4o-mini", name: "GPT-4o mini", premium: false, isDefault: true }, { id: "openai/gpt-4o", name: "GPT-4o", premium: true, isDefault: false }], source: "openrouter" });
+    if (url.endsWith("/tutor/models")) return envelope({
+      models: [
+        { id: "qwen/qwen-2.5-7b-instruct", name: "Qwen 2.5 7B", provider: "openrouter", premium: false, reasoning: false, isDefault: true, available: true },
+        { id: "qwen/qwen-2.5-72b-instruct", name: "Qwen 2.5 72B", provider: "openrouter", premium: false, reasoning: false, isDefault: false, available: true },
+      ],
+      source: "configured",
+      selection: true,
+      defaultModel: "qwen/qwen-2.5-7b-instruct",
+      reasoning: { perWindow: 25, resetHours: 24 },
+      providers: ["openrouter"],
+    });
     if (url.endsWith("/tutor/conversations")) return envelope([{ id: "c1", title: "Photosynthesis lesson", mode: "science" }]);
     if (url.includes("/tutor/history")) return envelope({ plan: "free", historyDays: 3, items: [] });
     return envelope({});
@@ -90,9 +100,10 @@ describe("tutor chat shell", () => {
     expect(screen.getByLabelText(/Explanation depth/)).toBeInTheDocument();
     expect(screen.getByLabelText(/Learning level/)).toBeInTheDocument();
     expect(screen.getByRole("switch", { name: /Visual lessons/ })).toHaveAttribute("aria-checked", "true");
-    // Every plan can choose a model; only premium models stay gated.
-    await waitFor(() => expect(screen.getByLabelText("AI model")).toBeEnabled());
-    expect(screen.getByText(/Premium models \(★\) unlock with Pro or Plus/)).toBeInTheDocument();
+    // Free gets an assigned model (no picker) but keeps every visual renderer.
+    await waitFor(() => expect(screen.queryByLabelText("AI model")).not.toBeInTheDocument());
+    expect(screen.getByText(/Go to change/)).toBeInTheDocument();
+    expect(screen.getByText(/Diagrams, maths, charts and animations are still included/)).toBeInTheDocument();
   });
 
   it("opens the mobile conversation drawer and starts a new chat", async () => {

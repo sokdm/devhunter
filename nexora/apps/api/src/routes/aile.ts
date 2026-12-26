@@ -5,7 +5,8 @@ import { requireAuth } from "../middleware/auth.js";
 import { validateBody } from "../middleware/validate.js";
 import { badRequest, send } from "../utils/response.js";
 import * as aile from "../services/aileService.js";
-import { getEntitlementState } from "../services/entitlementService.js";
+import { getEntitlementState, getReasoningUsage } from "../services/entitlementService.js";
+import { listModels } from "../services/aiTutorService.js";
 
 const lessonBodySchema = z.object({
   conversationId: z.string().trim().max(64).optional(),
@@ -50,7 +51,13 @@ aileRouter.use(requireAuth);
 aileRouter.get("/entitlements", async (req, res, next) => {
   try {
     const state = await getEntitlementState(req.user!.id, req.user!.plan);
-    return send(res, { ...state, catalogue: publicPlanCatalogue() });
+    // Model policy and the reasoning allowance travel with the entitlements so
+    // the browser can render the picker (paid plans only) and the quota hint.
+    const [models, reasoning] = await Promise.all([
+      listModels(state.plan),
+      getReasoningUsage(req.user!.id, state.plan),
+    ]);
+    return send(res, { ...state, catalogue: publicPlanCatalogue(), models, reasoning });
   } catch (e) { next(e); }
 });
 

@@ -73,7 +73,13 @@ The frontends need the API's URL, so create the API first.
    | `SMTP_PASS` | Your SMTP password / app password |
    | `EMAIL_FROM_NAME` | `Nexora` |
    | `EMAIL_FROM_ADDRESS` | Sender address matching your provider (e.g. `no-reply@your-domain.com`) — Gmail rejects a From address it does not own |
-   | `OPENROUTER_API_KEY` | Required — the tutor and Tessa voice use this server-side key (§7) |
+   | `OPENROUTER_API_KEY` | One of the AI keys — tutor chat, lessons and (optionally) speech |
+   | `ELEVENLABS_API_KEY` | Optional — Tessa's natural voice and the preferred speech-to-text path (§7) |
+   | `ELEVENLABS_VOICE_ID` | Optional — default `21m00Tcm4TlvDq8ikWAM` |
+   | `ELEVENLABS_MODEL` | Optional — default `eleven_turbo_v2_5` |
+   | `GEMINI_API_KEY` | Optional — second AI provider; also transcribes voice notes (§7) |
+   | `GEMINI_MODEL` | Optional — default `gemini-2.0-flash` |
+   | `OPENAI_API_KEY` | Optional — third AI provider |
    | `CLOUDINARY_CLOUD_NAME` | Optional — enables profile/group photo uploads |
    | `CLOUDINARY_API_KEY` | Optional — with the two other Cloudinary values |
    | `CLOUDINARY_API_SECRET` | Optional — uploads stay disabled (503) until all three are set |
@@ -173,18 +179,26 @@ works without it.
    (free tier is fine for testing).
 2. Set **`OPENROUTER_API_KEY` on the `nexora-api` service only** — not on
    the web or admin services.
-3. Set `OPENROUTER_MODEL` to a chat model id if you want to change the
-   default `openai/gpt-4o-mini`. Tessa speech defaults to
-   `elevenlabs/eleven-v3-conversational` with voice `sarah`; both are
-   configurable with `OPENROUTER_TTS_MODEL` and `OPENROUTER_TTS_VOICE`.
-   `AI_DAILY_LIMIT` defaults to `20` student turns per day.
-4. The AI Tutor has a **model picker**: it lists models from OpenRouter
-   (default first, then free, then premium). Models marked ★ Premium are
-   selectable for everyone for now; the free-user lock will be switched
-   on once subscription tiers exist.
-5. The API refuses to start in production without this key. Add it before
-   deploying. AI tutor and AI quiz generation use OpenRouter server-side;
-   the key is never sent to browser apps.
+3. **Any one AI key is enough.** The tutor tries the configured providers in
+   order and falls back automatically, so `OPENROUTER_API_KEY`,
+   `GEMINI_API_KEY` or `OPENAI_API_KEY` on their own all produce a working
+   tutor. Adding a second one only improves resilience.
+4. **Voice.** Set `ELEVENLABS_API_KEY` for Tessa's natural voice; without it
+   the server falls back to OpenRouter speech and then to the device voice, so
+   the call never goes silent. Speech-to-text uses OpenRouter's
+   `elevenlabs/scribe-v2` when available, otherwise Gemini.
+5. **Models are plan-governed, not key-governed.** Free is assigned
+   Qwen 2.5 7B (Gemini 2.0 Flash as provider fallback) and has no picker; Go
+   unlocks Qwen 2.5 72B; Pro adds DeepSeek and GPT-4o mini; Plus adds GPT-4o
+   and Gemini 2.5 Pro. The catalogue lives in
+   `packages/shared/src/tutorModels.ts` — the API enforces it, the browser only
+   sends a preference.
+6. **Visuals do not depend on the model.** Diagrams, charts, KaTeX maths,
+   animations and generated illustrations are rendered by Nexora from validated
+   JSON blocks, and every plan (including Free) receives them. If a model
+   returns prose only, the API makes one extra call to add the visual blocks.
+7. `AI_DAILY_LIMIT` caps the Free tier's tutor messages per day (default `20`).
+   The API refuses to start in production with no AI key at all.
 
 ## 8. Troubleshooting
 

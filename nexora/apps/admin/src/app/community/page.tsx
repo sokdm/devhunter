@@ -23,7 +23,7 @@ export default function AdminCommunityPage() {
     if (!id) return;
     try {
       const data = await adminCommunityApi.messages(id);
-      setMessages(data.messages);
+      setMessages(data.messages ?? []);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "Messages could not be loaded.");
     }
@@ -32,8 +32,9 @@ export default function AdminCommunityPage() {
   useEffect(() => {
     adminCommunityApi.channels()
       .then((data) => {
-        setChannels(data.channels);
-        setChannelId((current) => current || data.channels[0]?.id || "");
+        const list = data.channels ?? [];
+        setChannels(list);
+        setChannelId((current) => current || list[0]?.id || "");
       })
       .catch((loadError) => setError(loadError instanceof Error ? loadError.message : "Channels could not be loaded."));
   }, []);

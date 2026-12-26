@@ -5,6 +5,19 @@ import { levelForXpWithThresholds, nextLevelThreshold, weekKeyFor, monthKeyFor, 
 import { notify } from "./notificationService.js";
 import { getSettings, ruleFor } from "./gamificationSettings.js";
 
+const XP_LABELS: Record<string, string> = {
+  lesson: "finishing a lesson",
+  quiz: "a quiz",
+  exam: "an exam",
+  mission: "a daily mission",
+  battle: "a battle",
+  tournament: "a tournament",
+  streak_bonus: "your streak",
+  daily_login: "showing up today",
+  tutor_chat: "studying with Tessa",
+  admin: "an adjustment",
+};
+
 export interface AwardInput {
   source: XpSource;
   sourceRef: string; // e.g. "lesson:<id>", "quiz:<attemptId>" — guarantees exactly-once
@@ -48,6 +61,17 @@ export async function awardXp(userId: string, input: AwardInput): Promise<number
     throw err;
   }
   await User.updateOne({ _id: userId }, { $inc: { totalXp: amount } });
+
+  // Students hear about XP as it lands — not only when they level up. The dedupe
+  // key is the ledger reference, so a duplicate award can never double-notify.
+  void Promise.resolve(notify(
+    userId,
+    "xp_award",
+    `+${amount} XP · ${XP_LABELS[input.source] ?? "Nexora"}`,
+    `You earned ${amount} XP for ${XP_LABELS[input.source] ?? "learning"}. Total now ${user.totalXp + amount} XP.`,
+    { link: "/rewards", entityType: "xp", entityId: input.sourceRef },
+    `xp:${input.source}:${input.sourceRef}`,
+  )).catch(() => undefined);
 
   const afterXp = user.totalXp + amount;
   const afterLevel = levelForXpWithThresholds(afterXp, settings.levelThresholds).level;

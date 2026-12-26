@@ -32,8 +32,8 @@ export default function AdminEventsPage() {
   const [creatingTournament, setCreatingTournament] = useState(false);
 
   const load = useCallback(() => {
-    adminEventsApi.list().then((d) => setEvents(d.competitions)).catch((e: Error) => setError(e.message));
-    adminLearningApi.quizzes().then((d) => setRounds(d.data)).catch(() => undefined);
+    adminEventsApi.list().then((d) => setEvents(d.competitions ?? [])).catch((e: Error) => setError(e.message));
+    adminLearningApi.quizzes().then((d) => setRounds(d.data ?? [])).catch(() => undefined);
   }, []);
   useEffect(() => { load(); }, [load]);
 

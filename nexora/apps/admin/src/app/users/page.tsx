@@ -8,7 +8,7 @@ export default function AdminUsersPage() {
   const [total, setTotal] = useState(0);
   const [error, setError] = useState("");
   useEffect(() => {
-    adminApi.users(1, 20).then((r) => { setUsers(r.data); setTotal(r.meta.total); }).catch((e) => setError(e instanceof Error ? e.message : "Failed to load users"));
+    adminApi.users(1, 20).then((r) => { setUsers(r.data ?? []); setTotal(r.meta?.total ?? 0); }).catch((e) => setError(e instanceof Error ? e.message : "Failed to load users"));
   }, []);
   return (
     <AdminShell>

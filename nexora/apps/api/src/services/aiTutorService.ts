@@ -1,5 +1,6 @@
 import env from "../config/env.js";
-import { DEFAULT_TUTOR_MODEL, isPremiumTutorModel, normalizePlan, planEntitlements } from "@nexora/shared";
+import { normalizePlan, planEntitlements, modelPolicyForPlan, resolveTutorModelForPlan } from "@nexora/shared";
+import { completeChat, configuredProviders } from "./aiProvider.js";
 import { TutorConversation, TutorMessage } from "../models/Tutor.js";
 import { recordEvent } from "../models/Progress.js";
 import { badRequest, forbidden, serviceUnavailable } from "../utils/response.js";
@@ -20,7 +21,9 @@ export const LEVEL_INSTRUCTIONS: Record<string, string> = {
 };
 
 export function assertAiConfigured() {
-  if (!env.OPENROUTER_API_KEY) throw serviceUnavailable("AI tutoring is not configured yet (OpenRouter API key missing).");
+  if (!configuredProviders().length) {
+    throw serviceUnavailable("AI tutoring is not configured yet. Add an OpenRouter, Gemini or OpenAI API key in the server environment.");
+  }
 }
 export async function checkUsageLimit(userId: string) {
   // Plan-aware, atomic. Free keeps the legacy env allowance; paid plans use
@@ -48,42 +51,48 @@ export async function getUsage(userId: string) {
   };
 }
 
-export interface ModelInfo { id: string; name?: string; contextLength?: number; premium: boolean; isDefault: boolean }
-function toModelInfo(id: string, name?: string, contextLength?: number): ModelInfo {
-  return { id, name, contextLength, premium: isPremiumTutorModel(id), isDefault: id === (env.OPENROUTER_MODEL || DEFAULT_TUTOR_MODEL) };
+/**
+ * Models the caller's plan may be assigned or choose. The catalogue lives in
+ * `@nexora/shared`, which is also what the browser renders, so the two can never
+ * disagree. Free gets an assigned default and no picker.
+ */
+export async function listModels(plan: unknown): Promise<{
+  models: (ReturnType<typeof modelPolicyForPlan>["models"][number] & { available: boolean })[];
+  source: "configured" | "unconfigured";
+  selection: boolean;
+  defaultModel: string;
+  reasoning: { perWindow: number; resetHours: number };
+  providers: string[];
+}> {
+  const policy = modelPolicyForPlan(plan);
+  const providers = configuredProviders();
+  return {
+    models: policy.models.map((model) => ({
+      ...model,
+      available: providers.includes(model.provider as never),
+      isDefault: model.id === policy.defaultModel,
+    })),
+    source: providers.length ? "configured" : "unconfigured",
+    selection: policy.selection,
+    defaultModel: policy.defaultModel,
+    reasoning: policy.reasoning,
+    providers,
+  };
 }
 
-export async function listModels(): Promise<{ models: ModelInfo[]; source: "openrouter" | "configured" }> {
-  if (!env.OPENROUTER_API_KEY) return { models: [], source: "configured" };
-  try {
-    const res = await fetch("https://openrouter.ai/api/v1/models", { headers: { Authorization: `Bearer ${env.OPENROUTER_API_KEY}` } });
-    if (!res.ok) throw new Error(String(res.status));
-    const json = (await res.json()) as { data?: { id: string; name?: string; context_length?: number }[] };
-    const models = (json.data ?? []).slice(0, 40).map((m) => toModelInfo(m.id, m.name, m.context_length));
-    if (env.OPENROUTER_MODEL && !models.some((m) => m.id === env.OPENROUTER_MODEL)) models.unshift(toModelInfo(env.OPENROUTER_MODEL));
-    // Default first, then free models, then premium ones.
-    const rank = (m: ModelInfo) => (m.isDefault ? 0 : m.premium ? 2 : 1);
-    return { models: models.sort((a, b) => rank(a) - rank(b)), source: "openrouter" };
-  } catch {
-    return { models: env.OPENROUTER_MODEL ? [toModelInfo(env.OPENROUTER_MODEL)] : [], source: "configured" };
-  }
-}
-
-/** A requested model wins only if it looks like a valid OpenRouter id. */
-export function resolveTutorModel(requested?: string): string {
-  if (requested && /^[a-zA-Z0-9._:/-]+$/.test(requested) && requested.length <= 120) return requested;
-  return env.OPENROUTER_MODEL || DEFAULT_TUTOR_MODEL;
+/** Plan-aware model resolution — never throws for a stale preference. */
+export function resolveTutorModel(plan: unknown, requested?: string): { model: string; honoured: boolean; note?: string } {
+  return resolveTutorModelForPlan(plan, requested);
 }
 
 /**
- * Access gate for tutor models. Manual model choice and premium models are
- * plan capabilities, enforced server-side for both streaming and sync routes.
+ * Guard for callers that already hold an id: it may only be used when the plan
+ * allows it. Routes prefer `resolveTutorModel`, which falls back instead.
  */
-export function assertTutorModelAllowed(plan: unknown, model: string, requested?: string): void {
-  const denial = modelSelectionDenial(plan, requested, env.OPENROUTER_MODEL || DEFAULT_TUTOR_MODEL);
-  if (denial) throw forbidden(denial);
-  if (isPremiumTutorModel(model) && !planEntitlements(plan).features.premium_models) {
-    throw forbidden(`Premium AI models are not included in the ${planEntitlements(plan).name} plan.`);
+export function assertTutorModelAllowed(plan: unknown, model: string): void {
+  const allowed = planEntitlements(plan);
+  if (!allowed.features.manual_model_selection && resolveTutorModelForPlan(plan, model).model !== model) {
+    throw forbidden(`The ${allowed.name} plan uses an assigned AI model. Upgrade to Go to choose one.`);
   }
 }
 
@@ -101,16 +110,6 @@ export async function buildContext(conversationId: string, limit = 10) {
   return history.reverse().map((m) => ({ role: m.role, content: m.content }));
 }
 
-async function callOpenRouter(messages: { role: string; content: string }[], model: string, stream: boolean): Promise<Response> {
-  const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${env.OPENROUTER_API_KEY}`, "Content-Type": "application/json", "X-Title": "Nexora AI Tutor" },
-    body: JSON.stringify({ model, messages, stream, temperature: 0.7, max_tokens: 1200 }),
-  });
-  if (!res.ok) throw serviceUnavailable(`AI gateway returned ${res.status}`);
-  return res;
-}
-
 export async function sendTutorMessage(opts: { userId: string; conversationId?: string; message: string; mode: string; level: string; subject?: string; channel?: string; model?: string }) {
   assertAiConfigured();
   await checkUsageLimit(opts.userId);
@@ -120,42 +119,123 @@ export async function sendTutorMessage(opts: { userId: string; conversationId?: 
   await TutorMessage.create({ conversation: conv._id, user: opts.userId, role: "user", content: opts.message, mode: opts.mode, level: opts.level });
   const history = await buildContext(String(conv._id));
   const system = `Your name is Tessa. Speak conversationally and naturally. ${TUTOR_SYSTEM_PROMPTS[opts.mode] ?? TUTOR_SYSTEM_PROMPTS.general} ${LEVEL_INSTRUCTIONS[opts.level] ?? ""}${opts.subject ? ` Focus on ${opts.subject}.` : ""}`;
-  const model = resolveTutorModel(opts.model);
   const plan = await getUserPlan(opts.userId);
-  assertTutorModelAllowed(plan, model, opts.model);
-  const res = await callOpenRouter([{ role: "system", content: system }, ...history], model, false);
-  const json = (await res.json()) as { choices?: { message?: { content?: string } }[] };
-  const reply = json.choices?.[0]?.message?.content ?? "";
+  const { model } = resolveTutorModelForPlan(plan, opts.model);
+  const completion = await completeChat({
+    model,
+    messages: [{ role: "system", content: system }, ...history],
+    temperature: 0.7,
+    maxTokens: 1200,
+  });
+  const reply = completion.text;
   if (!reply) throw serviceUnavailable("The AI tutor returned an empty response");
   const saved = await TutorMessage.create({ conversation: conv._id, user: opts.userId, role: "assistant", content: reply, mode: opts.mode, level: opts.level, model });
   await recordEvent({ user: opts.userId as never, type: "tutor_message", subject: opts.subject });
   return { conversationId: String(conv._id), message: saved };
 }
 
+/**
+ * Tessa's voice. ElevenLabs is used when its key is present (it sounds the most
+ * natural), otherwise the OpenRouter audio endpoint is tried, and if neither is
+ * configured the client falls back to the device voice. The student never sees
+ * a silent call screen: the failure is reported so the UI can switch voices.
+ */
 export async function synthesizeTutorSpeech(input: string, signal?: AbortSignal): Promise<Response> {
-  assertAiConfigured();
+  const text = input.trim();
+  if (!text) throw badRequest("Text is required");
+
+  if (env.ELEVENLABS_API_KEY) {
+    try {
+      const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(env.ELEVENLABS_VOICE_ID)}?output_format=mp3_44100_128`, {
+        method: "POST",
+        headers: { "xi-api-key": env.ELEVENLABS_API_KEY, "Content-Type": "application/json", Accept: "audio/mpeg" },
+        body: JSON.stringify({
+          text,
+          model_id: env.ELEVENLABS_MODEL,
+          voice_settings: { stability: 0.45, similarity_boost: 0.8, style: 0.15, use_speaker_boost: true },
+        }),
+        signal,
+      });
+      if (res.ok && res.body) {
+        return new Response(res.body, { status: 200, headers: { "content-type": res.headers.get("content-type") ?? "audio/mpeg" } });
+      }
+      console.warn(`[speech] ElevenLabs returned ${res.status}, falling back`);
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      console.warn("[speech] ElevenLabs failed, falling back:", error instanceof Error ? error.message : error);
+    }
+  }
+
+  if (!env.OPENROUTER_API_KEY) {
+    throw serviceUnavailable("No speech provider is configured. Add ELEVENLABS_API_KEY (or an OpenRouter key) in the server environment.");
+  }
   const res = await fetch("https://openrouter.ai/api/v1/audio/speech", {
     method: "POST",
     headers: { Authorization: `Bearer ${env.OPENROUTER_API_KEY}`, "Content-Type": "application/json", "X-Title": "Nexora Tessa Tutor" },
-    body: JSON.stringify({ model: env.OPENROUTER_TTS_MODEL, input, voice: env.OPENROUTER_TTS_VOICE, response_format: "mp3" }),
+    body: JSON.stringify({ model: env.OPENROUTER_TTS_MODEL, input: text, voice: env.OPENROUTER_TTS_VOICE, response_format: "mp3" }),
     signal,
   });
-  if (!res.ok) throw serviceUnavailable(`OpenRouter speech service returned ${res.status}`);
+  if (!res.ok) throw serviceUnavailable(`Speech synthesis is unavailable (OpenRouter returned ${res.status}). The device voice will be used instead.`);
   return new Response(res.body, { status: res.status, headers: res.headers });
 }
 
+/**
+ * Speech-to-text for voice mode. OpenRouter's transcription endpoint is tried
+ * first, then Gemini (which accepts inline audio). Only when both are missing
+ * does the client need its own recogniser.
+ */
 export async function transcribeTutorAudio(audio: Buffer, contentType: string, signal?: AbortSignal): Promise<string> {
-  assertAiConfigured();
   if (!audio.length || audio.length > 8 * 1024 * 1024) throw badRequest("Audio must be between 1 byte and 8 MB");
-  const form = new FormData();
-  form.append("model", "elevenlabs/scribe-v2");
-  form.append("file", new Blob([new Uint8Array(audio)], { type: contentType }), "student-audio.webm");
-  const res = await fetch("https://openrouter.ai/api/v1/audio/transcriptions", {
-    method: "POST", headers: { Authorization: `Bearer ${env.OPENROUTER_API_KEY}`, "X-Title": "Nexora Tessa Tutor" },
-    body: form, signal,
-  });
-  if (!res.ok) throw serviceUnavailable(`OpenRouter transcription service returned ${res.status}`);
-  const json = await res.json() as { text?: string };
-  if (!json.text?.trim()) throw badRequest("No speech was detected. Please try again.");
-  return json.text.trim();
+
+  if (env.OPENROUTER_API_KEY) {
+    try {
+      const form = new FormData();
+      form.append("model", "elevenlabs/scribe-v2");
+      form.append("file", new Blob([new Uint8Array(audio)], { type: contentType }), "student-audio.webm");
+      const res = await fetch("https://openrouter.ai/api/v1/audio/transcriptions", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${env.OPENROUTER_API_KEY}`, "X-Title": "Nexora Tessa Tutor" },
+        body: form,
+        signal,
+      });
+      if (res.ok) {
+        const json = (await res.json()) as { text?: string };
+        if (json.text?.trim()) return json.text.trim();
+      } else {
+        console.warn(`[transcribe] OpenRouter returned ${res.status}, falling back`);
+      }
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      console.warn("[transcribe] OpenRouter failed, falling back:", error instanceof Error ? error.message : error);
+    }
+  }
+
+  if (env.GEMINI_API_KEY) {
+    const res = await fetch(geminiTranscribeUrl(env.GEMINI_MODEL), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+      body: JSON.stringify({
+        contents: [{
+          role: "user",
+          parts: [
+            { text: "Transcribe this student's speech exactly as spoken. Reply with the transcript only, no commentary." },
+            { inline_data: { mime_type: contentType, data: audio.toString("base64") } },
+          ],
+        }],
+        generationConfig: { temperature: 0, maxOutputTokens: 400 },
+      }),
+      signal,
+    });
+    const json = (await res.json().catch(() => ({}))) as { candidates?: { content?: { parts?: { text?: string }[] } }[]; error?: { message?: string } };
+    if (!res.ok) throw serviceUnavailable(`Transcription is unavailable (Gemini returned ${res.status}).`);
+    const text = (json.candidates?.[0]?.content?.parts ?? []).map((part) => part.text ?? "").join("").trim();
+    if (text) return text;
+  }
+
+  throw serviceUnavailable("No speech-to-text provider is configured. Add ELEVENLABS_API_KEY, an OpenRouter key or GEMINI_API_KEY in the server environment.");
+}
+
+function geminiTranscribeUrl(model: string) {
+  const id = model.replace(/^google\//, "");
+  return `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(id)}:generateContent`;
 }

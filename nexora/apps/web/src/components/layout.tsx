@@ -138,8 +138,8 @@ function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-function SidebarContent({ user, collapsed, unread, onNavigate, onLogout }: {
-  user: SessionUser | null; collapsed: boolean; unread: number;
+function SidebarContent({ user, collapsed, unread, unreadChat = 0, onNavigate, onLogout }: {
+  user: SessionUser | null; collapsed: boolean; unread: number; unreadChat?: number;
   onNavigate?: () => void; onLogout: () => void;
 }) {
   const pathname = usePathname();
@@ -178,6 +178,9 @@ function SidebarContent({ user, collapsed, unread, onNavigate, onLogout }: {
                       {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
                       {!collapsed && item.href === "/notifications" && unread > 0 && (
                         <span className="rounded-full bg-red-500 px-2 py-0.5 text-[11px] font-bold text-white">{unread > 9 ? "9+" : unread}</span>
+                      )}
+                      {!collapsed && item.href === "/community" && unreadChat > 0 && (
+                        <span className="rounded-full bg-red-500 px-2 py-0.5 text-[11px] font-bold text-white">{unreadChat > 99 ? "99+" : unreadChat}</span>
                       )}
                       {!collapsed && item.badge && <span className="rounded-full bg-brand-100 px-2 py-0.5 text-[11px] font-bold text-brand-700 dark:bg-brand-900 dark:text-brand-200">{item.badge}</span>}
                     </Link>
@@ -220,6 +223,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [unread, setUnread] = useState(0);
   const [collapsed, setCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [unreadChat, setUnreadChat] = useState(0);
   const navRef = useRef<HTMLElement | null>(null);
   // Full-height chat routes manage their own scroll area on mobile.
   const isChatRoute = pathname === "/tutor";
@@ -231,6 +235,29 @@ export function AppShell({ children }: { children: ReactNode }) {
     authApi.me().then((r) => setUser(r.user)).catch(() => {});
     api.get<{ count: number }>("/notifications/unread-count").then((r) => setUnread(r.count)).catch(() => {});
   }, []);
+
+  // Red dot on Community for unread channel/group messages. Polled gently and
+  // refreshed when the tab regains focus, so the badge is current without a
+  // realtime connection on every page.
+  useEffect(() => {
+    let live = true;
+    const load = () => {
+      api.get<{ total: number }>("/community/unread")
+        .then((r) => { if (live) setUnreadChat(Number(r.total) || 0); })
+        .catch(() => {});
+    };
+    load();
+    const timer = window.setInterval(load, 60_000);
+    const onFocus = () => load();
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
+    return () => {
+      live = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
+    };
+  }, [pathname]);
   useEffect(() => { setDrawerOpen(false); }, [pathname]);
 
   useLayoutEffect(() => {
@@ -263,7 +290,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         }`}
         aria-label="Sidebar"
       >
-        <SidebarContent user={user} collapsed={collapsed} unread={unread} onLogout={logout} />
+        <SidebarContent user={user} collapsed={collapsed} unread={unread} unreadChat={unreadChat} onLogout={logout} />
         <button
           onClick={toggleCollapsed}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
@@ -281,7 +308,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <button onClick={() => setDrawerOpen(false)} aria-label="Close menu" className="absolute right-3 top-5 z-10 rounded-full p-2 hover:bg-mist-100 dark:hover:bg-ink-800">
               <X size={19} />
             </button>
-            <SidebarContent user={user} collapsed={false} unread={unread} onNavigate={() => setDrawerOpen(false)} onLogout={logout} />
+            <SidebarContent user={user} collapsed={false} unread={unread} unreadChat={unreadChat} onNavigate={() => setDrawerOpen(false)} onLogout={logout} />
           </div>
         </div>
       )}

@@ -8,6 +8,7 @@ import { z } from "zod";
 import * as chat from "../services/chatService.js";
 import { loadMe } from "../services/communityHelpers.js";
 import { communityOverview, markOnline } from "../services/communityOverview.js";
+import { markRoomRead, unreadSummary } from "../services/unreadService.js";
 
 const router = Router();
 router.use(requireAuth);
@@ -17,6 +18,24 @@ router.get("/overview", async (req: Request, res, next) => {
   try {
     await markOnline(req.user!.id);
     send(res, await communityOverview());
+  } catch (e) { next(e); }
+});
+
+/**
+ * Red badges: total unread plus a per-room breakdown. Cheap enough to poll from
+ * the sidebar, and derived from `ChatRead` so it cannot drift.
+ */
+router.get("/unread", async (req: Request, res, next) => {
+  try { send(res, await unreadSummary(req.user!.id)); } catch (e) { next(e); }
+});
+
+/** Called when a room is opened (and when the tab regains focus). */
+router.post("/read", validateBody(z.object({
+  scopeType: z.enum(["channel", "group"]),
+  scope: z.string().regex(/^[a-f0-9]{24}$/),
+})), async (req: Request, res, next) => {
+  try {
+    send(res, await markRoomRead(req.user!.id, req.body.scopeType, req.body.scope));
   } catch (e) { next(e); }
 });
 

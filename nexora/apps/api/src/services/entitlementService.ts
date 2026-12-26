@@ -3,6 +3,8 @@ import {
   dailyLimitDenial,
   featureDenialReason,
   normalizePlan,
+  planCanSelectModels,
+  planCanUseModel,
   planEntitlements,
   type EntitlementState,
   type PlanFeature,
@@ -110,10 +112,54 @@ export async function consumeDailyAllowance(
 /** Pure guard used by routes and tests: manual model choice is a paid capability. */
 export function modelSelectionDenial(plan: unknown, requestedModel: string | undefined, defaultModel: string): string | null {
   if (!requestedModel || requestedModel === defaultModel) return null;
-  if (!planEntitlements(plan).features.manual_model_selection) {
-    return `Choosing a specific AI model is not included in the ${planEntitlements(plan).name} plan. Upgrade to select models.`;
+  if (!planCanSelectModels(plan)) {
+    return `Choosing a specific AI model is not included in the ${planEntitlements(plan).name} plan. Upgrade to Go to select models.`;
+  }
+  if (!planCanUseModel(plan, requestedModel)) {
+    return `${requestedModel} is not available on the ${planEntitlements(plan).name} plan.`;
   }
   return null;
+}
+
+/**
+ * Reasoning allowance. Deep explanations are metered per plan in rolling
+ * windows: Free resets daily, Pro every 12 hours, Plus every 6 hours. The
+ * increment happens first so two requests cannot slip past the limit together.
+ */
+export function reasoningWindow(plan: unknown, now: Date = new Date()) {
+  const { reasoningPerDay, reasoningResetHours } = planEntitlements(plan);
+  const windowMs = Math.max(1, reasoningResetHours) * 3_600_000;
+  const index = Math.floor(now.getTime() / windowMs);
+  return {
+    limit: reasoningPerDay,
+    resetHours: reasoningResetHours,
+    key: `${reasoningResetHours}h-${index}`,
+    resetsAt: new Date((index + 1) * windowMs),
+  };
+}
+
+export async function getReasoningUsage(userId: string, plan: unknown) {
+  const window = reasoningWindow(plan);
+  const counter = await TutorDailyCounter.findOne({ user: userId, day: `reasoning:${window.key}` }).lean();
+  const used = counter?.reasoning ?? 0;
+  return { used, limit: window.limit, remaining: Math.max(0, window.limit - used), resetHours: window.resetHours, resetsAt: window.resetsAt };
+}
+
+export async function consumeReasoningBudget(userId: string, plan?: unknown) {
+  const resolved = plan ?? (await getUserPlan(userId));
+  const window = reasoningWindow(resolved);
+  const counter = await TutorDailyCounter.findOneAndUpdate(
+    { user: userId, day: `reasoning:${window.key}` },
+    { $inc: { reasoning: 1 } },
+    { upsert: true, new: true, setDefaultsOnInsert: true },
+  );
+  if (counter.reasoning > window.limit) {
+    await TutorDailyCounter.updateOne({ _id: counter._id }, { $inc: { reasoning: -1 } });
+    throw Object.assign(new Error(
+      `You have used all ${window.limit} deep-reasoning explanations for now. Your allowance resets in ${window.resetHours} hour${window.resetHours === 1 ? "" : "s"} — Go, Pro and Plus reset sooner and allow more.`,
+    ), { status: 429 });
+  }
+  return { used: counter.reasoning, limit: window.limit, remaining: Math.max(0, window.limit - counter.reasoning), resetsAt: window.resetsAt };
 }
 
 export function assertModelSelection(plan: unknown, requestedModel: string | undefined, defaultModel: string): void {

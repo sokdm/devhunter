@@ -67,8 +67,12 @@ interface UiMessage {
 interface TutorModel {
   id: string;
   name?: string;
+  provider?: string;
+  summary?: string;
   premium: boolean;
+  reasoning?: boolean;
   isDefault: boolean;
+  available?: boolean;
 }
 
 interface Settings {
@@ -743,29 +747,34 @@ export function TutorChat() {
             <Toggle checked={settings.practiceMode} disabled={!canQuiz} onChange={(value) => setSettings({ ...settings, practiceMode: value })} label="Practice & quizzes" />
             <Toggle checked={settings.readAloud} onChange={(value) => setSettings({ ...settings, readAloud: value })} label="Read answers aloud" />
             {models.length > 0 && (
-              <label className="ml-auto flex items-center gap-1.5 text-xs font-semibold text-ink-700 dark:text-mist-200">
-                AI model
-                <select
-                  value={settings.model}
-                  disabled={!canSelectModel}
-                  onChange={(event) => setSettings({ ...settings, model: event.target.value })}
-                  title={canSelectModel ? undefined : "Model selection is unavailable on this plan"}
-                  className="max-w-[13rem] rounded-lg border border-mist-200 bg-white px-2 py-1 text-xs font-normal disabled:opacity-60 dark:border-ink-700 dark:bg-ink-950 dark:text-white"
-                >
-                  {models.slice(0, 16).map((model) => (
-                    <option key={model.id} value={model.id} disabled={Boolean(model.premium) && !canUsePremiumModels}>
-                      {model.name ?? model.id}{model.premium ? (canUsePremiumModels ? " ★" : " ★ premium") : ""}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              canSelectModel ? (
+                <label className="ml-auto flex items-center gap-1.5 text-xs font-semibold text-ink-700 dark:text-mist-200">
+                  AI model
+                  <select
+                    value={settings.model || models.find((model) => model.isDefault)?.id || models[0].id}
+                    onChange={(event) => setSettings({ ...settings, model: event.target.value })}
+                    className="max-w-[13rem] rounded-lg border border-mist-200 bg-white px-2 py-1 text-xs font-normal dark:border-ink-700 dark:bg-ink-950 dark:text-white"
+                  >
+                    {models.map((model) => (
+                      <option key={model.id} value={model.id}>
+                        {model.name}{model.reasoning ? " · reasoning" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <span className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-mist-200 px-2.5 py-1 text-[11px] font-semibold text-ink-700 dark:border-ink-700 dark:text-mist-200">
+                  {models.find((model) => model.isDefault)?.name ?? "Assigned model"}
+                  <span className="rounded-full bg-brand-50 px-1.5 text-[10px] font-bold uppercase tracking-wide text-brand-700 dark:bg-brand-950/60 dark:text-brand-200">Go to change</span>
+                </span>
+              )
             )}
           </div>
           {models.length > 0 && (
             <p className="mt-2 text-[11px] text-ink-700/60 dark:text-mist-200/70">
-              {canUsePremiumModels
-                ? "Pick any model — premium models are included in your plan."
-                : "Premium models (★) unlock with Pro or Plus; the standard models are yours to choose."}
+              {canSelectModel
+                ? "Choose the model for this lesson. Visual diagrams, maths, charts and animations are built by Nexora either way."
+                : `The ${planName} plan uses ${models.find((model) => model.isDefault)?.name ?? "an assigned model"} automatically. Diagrams, maths, charts and animations are still included — model choice unlocks on Go.`}
             </p>
           )}
         </div>
