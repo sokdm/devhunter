@@ -57,6 +57,7 @@ export default function GroupsPage() {
       {showCreate && (
         <Card className="mt-6">
           <h2 className="font-bold">Create a group</h2>
+          <p className="mt-1 text-xs text-ink-700/60 dark:text-mist-200">Name it anything you like — it is your space. The public community room (GLOBAL NEXORA) is separate and always available.</p>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <Input placeholder="Group name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
             <Input placeholder="Subject (optional)" value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} />

@@ -13,14 +13,9 @@ const apiRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const apiRouterRoot = path.join(apiRoot, "src");
 
 describe("world chat channels", () => {
-  it("seeds exactly the 12 required channels", () => {
-    const names = INITIAL_CHANNELS.map((c) => c.name);
-    expect(names).toEqual([
-      "General Discussion", "Mathematics", "Science", "Technology", "Programming",
-      "Business", "Entrepreneurship", "Languages", "International Students",
-      "Career Discussions", "Debate Arena", "Daily Questions",
-    ]);
-    expect(new Set(INITIAL_CHANNELS.map((c) => c.slug)).size).toBe(12);
+  it("seeds exactly one public community channel: GLOBAL NEXORA", () => {
+    expect(INITIAL_CHANNELS.map((c) => c.name)).toEqual(["GLOBAL NEXORA"]);
+    expect(new Set(INITIAL_CHANNELS.map((c) => c.slug))).toEqual(new Set(["global-nexora"]));
   });
 });
 
@@ -79,6 +74,11 @@ describe("validation schemas", () => {
     // A sticker is just a short text payload with its own kind.
     expect(messageCreateSchema.safeParse({ content: "🎓", kind: "sticker" }).success).toBe(true);
     expect(messageCreateSchema.safeParse({ kind: "sticker" }).success).toBe(false);
+    // Regression: a real Mongo ObjectId contains 0-9, so the reply-target regex
+    // must accept digits as well as a-f (it previously rejected every reply).
+    const objectId = "693f2a1b2c3d4e5f6a7b8c9d";
+    expect(messageCreateSchema.safeParse({ content: "reply", replyTo: objectId }).success).toBe(true);
+    expect(messageCreateSchema.safeParse({ content: "reply", replyTo: "not-an-id" }).success).toBe(false);
   });
   it("requires 2–6 poll options", () => {
     expect(pollCreateSchema.safeParse({ question: "Best subject?", options: ["Maths"] }).success).toBe(false);

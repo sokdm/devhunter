@@ -16,6 +16,8 @@ export default function ProfilePage() {
   const [error, setError] = useState("");
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [uploadsConfigured, setUploadsConfigured] = useState<boolean | null>(null);
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [editingPrivacy, setEditingPrivacy] = useState(false);
 
   useEffect(() => {
     authApi.me().then((r) => setUser(r.user)).catch(() => setError("Please log in to view your profile."));
@@ -56,9 +58,11 @@ export default function ProfilePage() {
     try {
       const res = await api.patch<{ user: SessionUser }>("/users/me/profile", {
         displayName: fd.get("displayName"), country: fd.get("country") || undefined,
-        preferredLanguage: fd.get("preferredLanguage"), avatarUrl: fd.get("avatarUrl") || undefined,
+        preferredLanguage: fd.get("preferredLanguage"),
       });
-      setUser(res.user); setMessage("Profile updated.");
+      setUser(res.user);
+      setEditingProfile(false);
+      setMessage("Profile saved. Your details are up to date.");
     } catch { setError("Could not save profile."); }
   }
   async function savePrivacy(e: React.FormEvent<HTMLFormElement>) {
@@ -70,7 +74,9 @@ export default function ProfilePage() {
         showRankings: fd.get("showRankings") === "on", showStreak: fd.get("showStreak") === "on",
         showAchievements: fd.get("showAchievements") === "on", profileVisibility: fd.get("profileVisibility"),
       });
-      setPrivacy(res.privacy); setMessage("Privacy settings saved.");
+      setPrivacy(res.privacy);
+      setEditingPrivacy(false);
+      setMessage("Privacy settings saved.");
     } catch { setError("Could not save privacy settings."); }
   }
   async function logout() { await authApi.logout().catch(() => {}); window.location.href = "/login"; }
@@ -116,48 +122,107 @@ export default function ProfilePage() {
 
             <div className="grid gap-6 lg:grid-cols-2">
               <Card>
-                <h2 className="font-bold">Edit profile</h2>
-                <form onSubmit={saveProfile} className="mt-4 space-y-4">
-                  <div><Label htmlFor="displayName">Display name</Label><Input id="displayName" name="displayName" defaultValue={user.displayName} required /></div>
-                  <div><Label htmlFor="country">Country</Label><Input id="country" name="country" defaultValue={user.country ?? ""} /></div>
-                  <div><Label htmlFor="preferredLanguage">Preferred language</Label><Select id="preferredLanguage" name="preferredLanguage" defaultValue={user.preferredLanguage ?? "en"}><option value="en">English</option><option value="es">Spanish</option><option value="fr">French</option><option value="yo">Yoruba</option><option value="ha">Hausa</option><option value="ig">Igbo</option></Select></div>
-                  <div>
-                    <Label htmlFor="avatarFile">Profile photo</Label>
-                    <div className="mt-1 flex flex-wrap items-center gap-3">
-                      <Avatar name={user.displayName} src={user.avatarUrl} size={48} />
-                      <label
-                        htmlFor="avatarFile"
-                        className={`inline-flex cursor-pointer items-center gap-2 rounded-full border border-mist-200 px-3.5 py-2 text-sm font-semibold text-ink-900 transition hover:bg-mist-100 dark:border-ink-700 dark:text-white dark:hover:bg-ink-800 ${uploadingAvatar ? "pointer-events-none opacity-60" : ""}`}
-                      >
-                        <Upload size={15} aria-hidden />
-                        {uploadingAvatar ? "Uploading…" : user.avatarUrl ? "Replace photo" : "Upload photo"}
-                      </label>
-                      <input
-                        id="avatarFile"
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp"
-                        className="hidden"
-                        onChange={(event) => {
-                          const file = event.target.files?.[0];
-                          if (file) void uploadAvatar(file);
-                          event.target.value = "";
-                        }}
-                      />
-                      <span className="text-xs text-ink-700/60 dark:text-mist-200">PNG, JPEG or WebP · up to 4 MB</span>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="font-bold">Your details</h2>
+                  {!editingProfile && (
+                    <button type="button" onClick={() => setEditingProfile(true)} className="rounded-full border border-mist-200 px-3 py-1.5 text-xs font-semibold text-ink-700 transition hover:bg-mist-50 dark:border-ink-700 dark:text-mist-200 dark:hover:bg-ink-800">
+                      Edit profile
+                    </button>
+                  )}
+                </div>
+                {!editingProfile ? (
+                  <dl className="mt-4 space-y-3 text-sm">
+                    <div className="flex justify-between gap-3"><dt className="text-ink-700/60 dark:text-mist-200">Display name</dt><dd className="font-semibold">{user.displayName}</dd></div>
+                    <div className="flex justify-between gap-3"><dt className="text-ink-700/60 dark:text-mist-200">Country</dt><dd className="font-semibold">{user.country || "Not set"}</dd></div>
+                    <div className="flex justify-between gap-3"><dt className="text-ink-700/60 dark:text-mist-200">Language</dt><dd className="font-semibold uppercase">{user.preferredLanguage ?? "en"}</dd></div>
+                    <div className="flex items-center justify-between gap-3">
+                      <dt className="text-ink-700/60 dark:text-mist-200">Profile photo</dt>
+                      <dd>
+                        <label htmlFor="avatarFileSaved" className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-mist-200 px-3 py-1 text-xs font-semibold dark:border-ink-700 ${uploadingAvatar ? "pointer-events-none opacity-60" : ""}`}>
+                          <Upload size={13} aria-hidden /> {uploadingAvatar ? "Uploading…" : user.avatarUrl ? "Replace photo" : "Upload photo"}
+                        </label>
+                        <input
+                          id="avatarFileSaved"
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          className="hidden"
+                          onChange={(event) => {
+                            const file = event.target.files?.[0];
+                            if (file) void uploadAvatar(file);
+                            event.target.value = "";
+                          }}
+                        />
+                      </dd>
                     </div>
-                    {uploadsConfigured === false && (
-                      <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">
-                        Image uploads are not configured on this server yet — add the Cloudinary keys to the API service. You can paste an image link below instead.
-                      </p>
-                    )}
-                  </div>
-                  <div><Label htmlFor="avatarUrl">Or paste an image link</Label><Input id="avatarUrl" name="avatarUrl" type="url" defaultValue={user.avatarUrl ?? ""} placeholder="https://…" /></div>
-                  <Button type="submit">Save profile</Button>
-                </form>
+                  </dl>
+                ) : (
+                  <form onSubmit={saveProfile} className="mt-4 space-y-4">
+                    <div><Label htmlFor="displayName">Display name</Label><Input id="displayName" name="displayName" defaultValue={user.displayName} required /></div>
+                    <div><Label htmlFor="country">Country</Label><Input id="country" name="country" defaultValue={user.country ?? ""} /></div>
+                    <div><Label htmlFor="preferredLanguage">Preferred language</Label><Select id="preferredLanguage" name="preferredLanguage" defaultValue={user.preferredLanguage ?? "en"}><option value="en">English</option><option value="es">Spanish</option><option value="fr">French</option><option value="yo">Yoruba</option><option value="ha">Hausa</option><option value="ig">Igbo</option></Select></div>
+                    <div>
+                      <Label htmlFor="avatarFile">Profile photo</Label>
+                      <div className="mt-1 flex flex-wrap items-center gap-3">
+                        <Avatar name={user.displayName} src={user.avatarUrl} size={48} />
+                        <label
+                          htmlFor="avatarFile"
+                          className={`inline-flex cursor-pointer items-center gap-2 rounded-full border border-mist-200 px-3.5 py-2 text-sm font-semibold text-ink-900 transition hover:bg-mist-100 dark:border-ink-700 dark:text-white dark:hover:bg-ink-800 ${uploadingAvatar ? "pointer-events-none opacity-60" : ""}`}
+                        >
+                          <Upload size={15} aria-hidden />
+                          {uploadingAvatar ? "Uploading…" : user.avatarUrl ? "Replace photo" : "Upload photo"}
+                        </label>
+                        <input
+                          id="avatarFile"
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          className="hidden"
+                          onChange={(event) => {
+                            const file = event.target.files?.[0];
+                            if (file) void uploadAvatar(file);
+                            event.target.value = "";
+                          }}
+                        />
+                        <span className="text-xs text-ink-700/60 dark:text-mist-200">PNG, JPEG or WebP · up to 4 MB</span>
+                      </div>
+                      {uploadsConfigured === false && (
+                        <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">
+                          Photo uploads are not configured on this server yet — an administrator needs to add the Cloudinary keys to the API.
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex gap-2">
+                      <Button type="submit">Save profile</Button>
+                      <Button type="button" variant="secondary" onClick={() => setEditingProfile(false)}>Cancel</Button>
+                    </div>
+                  </form>
+                )}
               </Card>
               <Card>
-                <h2 className="font-bold">Privacy settings</h2>
-                {privacy ? (
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="font-bold">Privacy settings</h2>
+                  {privacy && !editingPrivacy && (
+                    <button type="button" onClick={() => setEditingPrivacy(true)} className="rounded-full border border-mist-200 px-3 py-1.5 text-xs font-semibold text-ink-700 transition hover:bg-mist-50 dark:border-ink-700 dark:text-mist-200 dark:hover:bg-ink-800">
+                      Change
+                    </button>
+                  )}
+                </div>
+                {privacy && !editingPrivacy ? (
+                  <ul className="mt-4 space-y-2 text-sm">
+                    {([
+                      ["showCountry", "Show my country"], ["showEmail", "Show my email"], ["showRankings", "Show my rankings"],
+                      ["showStreak", "Show my streak"], ["showAchievements", "Show my achievements"],
+                    ] as const).map(([key, label]) => (
+                      <li key={key} className="flex items-center justify-between gap-3">
+                        <span className="text-ink-700/80 dark:text-mist-200">{label}</span>
+                        <Badge tone={privacy[key] ? "green" : "neutral"}>{privacy[key] ? "On" : "Off"}</Badge>
+                      </li>
+                    ))}
+                    <li className="flex items-center justify-between gap-3 border-t border-mist-100 pt-2 dark:border-ink-800">
+                      <span className="text-ink-700/80 dark:text-mist-200">Profile visibility</span>
+                      <Badge tone="brand">{privacy.profileVisibility}</Badge>
+                    </li>
+                  </ul>
+                ) : privacy ? (
                   <form onSubmit={savePrivacy} className="mt-4 space-y-3">
                     {([
                       ["showCountry", "Show my country"], ["showEmail", "Show my email"], ["showRankings", "Show my rankings"],
@@ -169,7 +234,10 @@ export default function ProfilePage() {
                       <Select id="profileVisibility" name="profileVisibility" defaultValue={privacy.profileVisibility}>
                         <option value="public">Public</option><option value="friends">Friends only</option><option value="private">Private</option>
                       </Select></div>
-                    <Button type="submit">Save privacy settings</Button>
+                    <div className="flex gap-2">
+                      <Button type="submit">Save privacy settings</Button>
+                      <Button type="button" variant="secondary" onClick={() => setEditingPrivacy(false)}>Cancel</Button>
+                    </div>
                   </form>
                 ) : <p className="mt-3 text-sm text-ink-700/75 dark:text-mist-200">Loading privacy settings…</p>}
               </Card>

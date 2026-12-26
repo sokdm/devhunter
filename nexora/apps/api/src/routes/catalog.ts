@@ -5,12 +5,16 @@ import { send, sendPaginated } from "../utils/response.js";
 import { Course } from "../models/Course.js";
 import { Competition } from "../models/Competition.js";
 import { FALLBACK_CATALOG } from "@nexora/shared";
+import { ensureStarterCatalog } from "../services/starterCatalog.js";
 
 export const catalogRouter = Router();
 
 catalogRouter.get("/courses", validateQuery(paginationSchema), async (req, res, next) => {
   try {
     const { page, limit } = req.query as unknown as { page: number; limit: number };
+    // A fresh deployment should still open real lessons: seed the starter
+    // catalogue once instead of serving demo cards whose links 404.
+    if ((await Course.countDocuments({ isPublished: true })) === 0) await ensureStarterCatalog().catch(() => undefined);
     const courses = await Course.find({ isPublished: true }).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean();
     if (courses.length === 0) {
       return sendPaginated(res, FALLBACK_CATALOG.courses.map((c) => ({ ...c, source: "demo" as const })), { page: 1, limit, total: FALLBACK_CATALOG.courses.length });

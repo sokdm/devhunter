@@ -81,17 +81,33 @@ export default function CommunityHub() {
       )}
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <h2 className="flex items-center gap-2 font-bold"><MessagesSquare size={18} /> World chat channels</h2>
-          {channels.length === 0 ? <EmptyState title="No channels yet" body="Channels appear after seeding. Run the seed script to open the 12 starting channels." /> : (
-            <ul className="mt-3 divide-y divide-mist-100 dark:divide-ink-800">
+          <h2 className="flex items-center gap-2 font-bold"><MessagesSquare size={18} /> The community room</h2>
+          <p className="mt-1 text-sm text-ink-700/75 dark:text-mist-200">
+            One public room for every Nexora student. Nobody has to join — if you have an account, you are already in.
+          </p>
+          {channels.length === 0 ? (
+            <p className="mt-4 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+              The community room is being prepared. Pull to refresh in a moment.
+            </p>
+          ) : (
+            <ul className="mt-4 space-y-2">
               {channels.map((c) => (
                 <li key={c._id}>
-                  <Link href={`/community/chat/${c._id}`} className="flex items-start gap-3 py-3 hover:opacity-80">
-                    <Hash className="mt-1 text-brand-600" size={18} />
-                    <span className="flex-1">
-                      <span className="flex items-center gap-2 font-semibold">{c.name} <Badge tone="neutral">{c.category}</Badge></span>
-                      <span className="block text-sm text-ink-700/70 dark:text-mist-200">{c.description}</span>
+                  <Link
+                    href={`/community/chat/${c._id}`}
+                    className="flex items-center gap-3 rounded-2xl border border-brand-200 bg-gradient-to-br from-brand-50 to-white p-3.5 transition hover:border-brand-300 hover:shadow-sm dark:border-brand-900 dark:from-brand-950/40 dark:to-ink-900"
+                  >
+                    <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-brand-600 text-lg font-extrabold text-white">#</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex flex-wrap items-center gap-2 text-base font-extrabold text-ink-900 dark:text-white">
+                        {c.name}
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:ring-emerald-900">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden /> live
+                        </span>
+                      </span>
+                      <span className="mt-0.5 block text-sm text-ink-700/70 dark:text-mist-200">{c.description}</span>
                     </span>
+                    <span className="hidden shrink-0 rounded-full bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white sm:inline">Open chat</span>
                   </Link>
                 </li>
               ))}

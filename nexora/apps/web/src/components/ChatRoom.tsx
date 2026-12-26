@@ -4,7 +4,7 @@ import { CLIENT_API_BASE } from "@/lib/api-base";
 import { mediaApi } from "@/lib/api";
 import { communityApi, getCommunitySocket, type ChatMessageData } from "@/lib/community";
 import { Avatar, Badge, EmptyState } from "@/components/ui";
-import { BadgeCheck, Flag, ImagePlus, Loader2, Mic, Pin, SendHorizonal, Smile, Square, Vote, MessageSquareQuote } from "lucide-react";
+import { BadgeCheck, ChevronLeft, Flag, ImagePlus, Info, Loader2, Mic, Pin, SendHorizonal, Smile, Square, Vote, MessageSquareQuote } from "lucide-react";
 
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "🎉", "🔥", "💡"];
 const STICKERS = ["🎓", "📚", "🧪", "🚀", "💡", "🙌", "🔥", "🎯", "😅", "❤️", "⭐", "🏆"];
@@ -14,6 +14,11 @@ interface Props {
   scopeId: string;
   title: string;
   subtitle?: string;
+  /** Full-screen WhatsApp-style room instead of an embedded card. */
+  fullScreen?: boolean;
+  onBack?: () => void;
+  /** Tapping the room name (or the info button) opens the profile / members sheet. */
+  onOpenProfile?: () => void;
 }
 
 function sameDay(a: string, b: string) {
@@ -35,7 +40,7 @@ function clock(iso: string) {
   return new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 }
 
-export default function ChatRoom({ scopeType, scopeId, title, subtitle }: Props) {
+export default function ChatRoom({ scopeType, scopeId, title, subtitle, fullScreen = false, onBack, onOpenProfile }: Props) {
   const [messages, setMessages] = useState<ChatMessageData[]>([]);
   const [pinned, setPinned] = useState<ChatMessageData[]>([]);
   const [draft, setDraft] = useState("");
@@ -244,12 +249,40 @@ export default function ChatRoom({ scopeType, scopeId, title, subtitle }: Props)
   const grouped = useMemo(() => messages, [messages]);
 
   return (
-    <section className="flex h-[calc(100dvh-13rem)] min-h-[460px] flex-col overflow-hidden rounded-2xl border border-mist-200 bg-mist-50/60 dark:border-ink-700 dark:bg-ink-950/60" aria-label={title}>
-      <header className="flex shrink-0 items-center gap-2 border-b border-mist-200 bg-white/90 px-3 py-2.5 backdrop-blur dark:border-ink-700 dark:bg-ink-900/90 sm:px-4">
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-bold text-ink-900 dark:text-white">{title}</p>
-          {subtitle ? <p className="truncate text-[11px] text-ink-700/70 dark:text-mist-200">{subtitle}</p> : null}
-        </div>
+    <section
+      className={
+        fullScreen
+          ? "fixed inset-0 z-50 flex h-[100dvh] flex-col overflow-hidden bg-[#efeae2] dark:bg-ink-950"
+          : "flex h-[calc(100dvh-13rem)] min-h-[460px] flex-col overflow-hidden rounded-2xl border border-mist-200 bg-mist-50/60 dark:border-ink-700 dark:bg-ink-950/60"
+      }
+      aria-label={title}
+    >
+      <header className="flex shrink-0 items-center gap-1.5 border-b border-mist-200 bg-white/95 px-2 py-2 backdrop-blur dark:border-ink-700 dark:bg-ink-900/95 sm:px-3">
+        {onBack && (
+          <button type="button" onClick={onBack} aria-label="Back" className="rounded-full p-2 text-ink-700 transition hover:bg-mist-100 dark:text-mist-200 dark:hover:bg-ink-800">
+            <ChevronLeft size={20} />
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={onOpenProfile}
+          disabled={!onOpenProfile}
+          className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-1 py-0.5 text-left transition enabled:hover:bg-mist-50 disabled:cursor-default dark:enabled:hover:bg-ink-800"
+          aria-label={onOpenProfile ? `Open ${title} profile and members` : undefined}
+        >
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-100 text-xs font-extrabold text-brand-700 dark:bg-brand-950 dark:text-brand-300">
+            {title.replace(/[^A-Za-z ]/g, "").split(" ").filter(Boolean).slice(0, 2).map((word) => word[0]?.toUpperCase()).join("") || "#"}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-bold text-ink-900 dark:text-white">{title}</span>
+            {subtitle ? <span className="block truncate text-[11px] text-ink-700/70 dark:text-mist-200">{subtitle}</span> : null}
+          </span>
+        </button>
+        {onOpenProfile && (
+          <button type="button" onClick={onOpenProfile} aria-label="Group info and members" className="rounded-full p-2 text-ink-700 transition hover:bg-mist-100 dark:text-mist-200 dark:hover:bg-ink-800">
+            <Info size={18} />
+          </button>
+        )}
         {onlineNow !== null && (
           <span className="hidden shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:ring-emerald-900 sm:inline-flex">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden /> {onlineNow} online
@@ -273,7 +306,7 @@ export default function ChatRoom({ scopeType, scopeId, title, subtitle }: Props)
         </p>
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-3 sm:px-4">
+      <div className={`min-h-0 flex-1 overflow-y-auto px-2 py-3 sm:px-4 ${fullScreen ? "bg-[radial-gradient(circle_at_1px_1px,rgba(15,23,42,0.035)_1px,transparent_0)] [background-size:18px_18px] dark:bg-ink-950" : ""}`}>
         {loading && <p className="px-2 text-sm text-ink-700/70 dark:text-mist-200">Loading messages…</p>}
         {!loading && grouped.length === 0 && (
           <div className="flex h-full items-center justify-center">
@@ -407,7 +440,7 @@ export default function ChatRoom({ scopeType, scopeId, title, subtitle }: Props)
         </div>
       )}
 
-      <footer className="shrink-0 border-t border-mist-200 bg-white/95 px-2 py-2 backdrop-blur dark:border-ink-700 dark:bg-ink-900/95 sm:px-3">
+      <footer className="shrink-0 border-t border-mist-200 bg-white/95 px-2 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur dark:border-ink-700 dark:bg-ink-900/95 sm:px-3">
         <div className="flex items-end gap-1">
           <button onClick={() => fileRef.current?.click()} aria-label="Send an image" className="rounded-full p-2 text-ink-700 transition hover:bg-mist-100 dark:text-mist-200 dark:hover:bg-ink-800">
             {uploading === "image" ? <Loader2 size={18} className="animate-spin" /> : <ImagePlus size={19} />}

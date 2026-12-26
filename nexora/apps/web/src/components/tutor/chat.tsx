@@ -29,9 +29,9 @@ import {
 } from "lucide-react";
 import { TUTOR_LEVELS, TUTOR_MODES, type ClientLesson, type QuizGrade } from "@nexora/shared";
 import VoiceMode from "./voice-mode";
+import { browserCanSpeak, speakText, stopSpeech } from "@/lib/speech";
 import {
   TutorApiError,
-  fetchSpeech,
   humanizeJsonText,
   sanitizeLessonForDisplay,
   streamChat,
@@ -88,7 +88,7 @@ const DEFAULT_SETTINGS: Settings = {
   practiceMode: false,
   visual: true,
   model: "",
-  readAloud: false,
+  readAloud: true,
 };
 
 const QUICK_ACTIONS = [
@@ -326,8 +326,7 @@ export function TutorChat() {
   }
 
   function stopAudio() {
-    audioRef.current?.pause();
-    if (audioRef.current) audioRef.current.src = "";
+    stopSpeech();
     audioRef.current = null;
     setSpeakingId(null);
   }
@@ -338,21 +337,18 @@ export function TutorChat() {
       return;
     }
     stopAudio();
-    const text = message.lesson?.plainText ?? message.content;
-    if (!text?.trim()) return;
-    try {
-      const blob = await fetchSpeech(text);
-      const audio = new Audio(URL.createObjectURL(blob));
-      audioRef.current = audio;
-      setSpeakingId(message.id);
-      audio.onended = () => {
-        URL.revokeObjectURL(audio.src);
-        setSpeakingId(null);
-      };
-      await audio.play();
-    } catch (speechError) {
-      setError(speechError instanceof Error ? speechError.message : "Speech could not be played.");
+    const text = humanizeJsonText(message.lesson?.plainText ?? message.content ?? "");
+    if (!text.trim()) return;
+    setError("");
+    setSpeakingId(message.id);
+    const outcome = await speakText(text, { onEnd: () => setSpeakingId(null) });
+    if (outcome === "none") {
       setSpeakingId(null);
+      setError(
+        browserCanSpeak()
+          ? "This device could not play the tutor's voice. Check the media volume and try again."
+          : "This browser has no voice engine. The tutor's audio could not be played here.",
+      );
     }
   }
 
@@ -963,16 +959,20 @@ export function TutorChat() {
                       )}
 
                       {!message.pending && (
-                        <div className="mt-1.5 flex items-center gap-1 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
-                          <button type="button" onClick={() => void speak(message)} aria-label={speakingId === message.id ? "Stop reading aloud" : "Read this answer aloud"}
-                            className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[10px] font-semibold text-ink-700/70 hover:bg-mist-100 hover:text-ink-900 dark:text-mist-200/80 dark:hover:bg-ink-800 dark:hover:text-white">
-                            {speakingId === message.id ? <VolumeX size={12} aria-hidden /> : <Volume2 size={12} aria-hidden />}
+                        <div className="mt-2 flex items-center gap-1.5">
+                          <button type="button" onClick={() => void speak(message)} aria-label={speakingId === message.id ? "Stop reading aloud" : "Read this answer aloud"} aria-pressed={speakingId === message.id}
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
+                              speakingId === message.id
+                                ? "border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-700 dark:bg-brand-950/60 dark:text-brand-200"
+                                : "border-mist-200 text-ink-700 hover:bg-mist-50 dark:border-ink-700 dark:text-mist-200 dark:hover:bg-ink-800"
+                            }`}>
+                            {speakingId === message.id ? <VolumeX size={13} aria-hidden /> : <Volume2 size={13} aria-hidden />}
                             {speakingId === message.id ? "Stop" : "Listen"}
                           </button>
                           {message.lessonId && (
                             <button type="button" onClick={() => void openSavedLesson(message.lessonId!)}
-                              className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[10px] font-semibold text-ink-700/70 hover:bg-mist-100 hover:text-ink-900 dark:text-mist-200/80 dark:hover:bg-ink-800 dark:hover:text-white">
-                              <BookOpen size={12} aria-hidden /> Open lesson
+                              className="inline-flex items-center gap-1.5 rounded-full border border-mist-200 px-2.5 py-1 text-[11px] font-semibold text-ink-700 transition hover:bg-mist-50 dark:border-ink-700 dark:text-mist-200 dark:hover:bg-ink-800">
+                              <BookOpen size={13} aria-hidden /> Open lesson
                             </button>
                           )}
                         </div>

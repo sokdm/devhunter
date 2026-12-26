@@ -15,22 +15,32 @@ export function scopeQuery(scope: Scope): Record<string, unknown> {
   return scope.type === "channel" ? { channel: new Types.ObjectId(scope.id) } : { group: new Types.ObjectId(scope.id) };
 }
 
+/**
+ * The public community is one channel: GLOBAL NEXORA. Older databases may still
+ * hold the previous topic channels, so we archive anything that is not the
+ * global room and create it when missing. Idempotent, safe to call on every read.
+ */
+export async function ensureGlobalChannel() {
+  const { GLOBAL_CHANNEL } = await import("@nexora/shared");
+  const channel = await Channel.findOneAndUpdate(
+    { slug: GLOBAL_CHANNEL.slug },
+    {
+      $setOnInsert: {
+        ...GLOBAL_CHANNEL,
+        position: 1,
+        status: "active",
+        moderators: [],
+      },
+    },
+    { upsert: true, new: true },
+  );
+  const stale = await Channel.countDocuments({ _id: { $ne: channel._id }, status: "active" });
+  if (stale) await Channel.updateMany({ _id: { $ne: channel._id }, status: "active" }, { $set: { status: "archived" } });
+  return channel;
+}
+
 export async function listChannels() {
-  const channels = await Channel.find({ status: "active" }).sort({ position: 1, name: 1 }).lean();
-  if (channels.length) return channels;
-  // Self-healing world chat: a fresh database (or one seeded before Prompt 3)
-  // should still give every student a community the moment they sign in.
-  const { INITIAL_CHANNELS } = await import("@nexora/shared");
-  await Channel.insertMany(
-    INITIAL_CHANNELS.map((channel, index) => ({
-      name: channel.name,
-      slug: channel.slug,
-      description: channel.description,
-      category: channel.category,
-      position: index,
-    })),
-    { ordered: false },
-  ).catch(() => undefined);
+  await ensureGlobalChannel();
   return Channel.find({ status: "active" }).sort({ position: 1, name: 1 }).lean();
 }
 
