@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
  * Regression: a spoken question used to come back as text only, so Tessa
  * "said nothing". Every answer path must now hand its text to the speech layer.
  */
-const speakText = vi.fn(async () => "server" as const);
+const speakText = vi.fn(async (_text: string, _options?: unknown) => "server" as const);
 vi.mock("@/lib/speech", () => ({
   speakText: (text: string, options?: unknown) => speakText(text, options),
   stopSpeech: vi.fn(),

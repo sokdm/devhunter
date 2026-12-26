@@ -222,7 +222,12 @@ router.post("/competitions/weekly/archive", requirePermission("competition:manag
 // User management: suspend / ban / restore (audited, backend-enforced).
 router.post("/users/:id/suspend", requirePermission("user:ban"), async (req: Request, res, next) => {
   try {
-    const user = await User.findByIdAndUpdate(req.params.id, { $set: { status: "suspended" } }, { new: true });
+    if (String(req.params.id) === req.user!.id) throw Object.assign(new Error("You cannot suspend your own account"), { status: 400 });
+    const user = await User.findByIdAndUpdate(
+      req.params.id,
+      { $set: { status: "suspended", bannedAt: new Date(), bannedBy: new Types.ObjectId(req.user!.id), banReason: String(req.body?.reason ?? "Suspended by an administrator").slice(0, 300), refreshTokens: [] } },
+      { new: true },
+    );
     if (!user) throw Object.assign(new Error("User not found"), { status: 404 });
     await audit(new Types.ObjectId(req.user!.id), "user.suspend", "user", req.params.id);
     send(res, { ok: true, status: user.status });
@@ -243,7 +248,11 @@ router.patch("/users/:id/plan", requirePermission("admin:write"), validateBody(z
 
 router.post("/users/:id/restore", requirePermission("user:ban"), async (req: Request, res, next) => {
   try {
-    const user = await User.findByIdAndUpdate(req.params.id, { $set: { status: "active" } }, { new: true });
+    const user = await User.findByIdAndUpdate(
+      req.params.id,
+      { $set: { status: "active" }, $unset: { bannedAt: 1, bannedBy: 1, banReason: 1 } },
+      { new: true },
+    );
     if (!user) throw Object.assign(new Error("User not found"), { status: 404 });
     await audit(new Types.ObjectId(req.user!.id), "user.restore", "user", req.params.id);
     send(res, { ok: true, status: user.status });

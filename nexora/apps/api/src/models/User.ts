@@ -12,14 +12,20 @@ export interface IUser {
   username: string; displayName: string; email: string; passwordHash: string;
   role: (typeof ROLES)[number]; status: "active" | "suspended" | "deactivated";
   emailVerified: boolean;
-  /** Blue "verified student" badge, granted by an administrator. */
+  /** Green "verified student" badge, granted by an administrator. */
   verified: boolean;
+  verifiedAt?: Date;
+  verifiedBy?: Types.ObjectId;
   emailVerificationTokenHash?: string; emailVerificationExpiresAt?: Date;
   passwordResetOtpHash?: string; passwordResetOtpExpiresAt?: Date; passwordResetOtpAttempts?: number; passwordResetOtpSentAt?: Date;
   country?: string; preferredLanguage: string; timeZone?: string; educationLevel?: string;
   subjectsOfInterest: string[]; learningGoals: string[]; dateOfBirth?: Date;
   avatarUrl?: string; bio?: string; interests: string[]; totalXp: number; currentStreak: number; mfaEnabled: boolean; mfaSecretEnc?: string;
   lastActiveAt?: Date; restrictedUntil?: Date; onboardingCompleted: boolean; privacy: PrivacySettingsDoc;
+  /** Ban metadata. `status: "suspended"` is what the auth middleware enforces. */
+  banReason?: string;
+  bannedAt?: Date;
+  bannedBy?: Types.ObjectId;
   refreshTokens: RefreshTokenRecord[]; lastLoginAt?: Date;
   plan: (typeof PLANS)[number]; planUpdatedAt?: Date;
   createdAt?: Date; updatedAt?: Date;
@@ -52,6 +58,8 @@ const userSchema = new Schema<IUser>(
     status: { type: String, enum: ["active", "suspended", "deactivated"], default: "active" },
     emailVerified: { type: Boolean, default: false },
     verified: { type: Boolean, default: false, index: true },
+    verifiedAt: { type: Date },
+    verifiedBy: { type: Schema.Types.ObjectId, ref: "User" },
     emailVerificationTokenHash: { type: String, select: false },
     emailVerificationExpiresAt: { type: Date, select: false },
     passwordResetOtpHash: { type: String, select: false },
@@ -74,6 +82,9 @@ const userSchema = new Schema<IUser>(
     currentStreak: { type: Number, default: 0, min: 0 },
     lastActiveAt: { type: Date },
     restrictedUntil: { type: Date },
+    banReason: { type: String, trim: true, maxlength: 300 },
+    bannedAt: { type: Date },
+    bannedBy: { type: Schema.Types.ObjectId, ref: "User" },
     onboardingCompleted: { type: Boolean, default: false },
     privacy: { type: privacySchema, default: () => ({}) },
     refreshTokens: { type: [refreshTokenSchema], default: [] },

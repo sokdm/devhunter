@@ -30,8 +30,10 @@ export async function discoverStudents(me: { _id: Types.ObjectId }, opts: { quer
       { subjectsOfInterest: { $regex: safeQuery, $options: "i" } },
     ] });
   }
-  const users = await User.find(base).sort({ totalXp: -1 }).limit(Math.min(Math.max(opts.limit ?? 24, 1), 100))
-    .select("username displayName avatarUrl country totalXp currentStreak interests subjectsOfInterest educationLevel privacy createdAt").lean();
+  // Verified students are pinned to the top of every search, then the highest
+  // ranked. This is the promised visibility: a badge is not just decoration.
+  const users = await User.find(base).sort({ verified: -1, totalXp: -1, createdAt: 1 }).limit(Math.min(Math.max(opts.limit ?? 24, 1), 100))
+    .select("username displayName avatarUrl country totalXp currentStreak interests subjectsOfInterest educationLevel privacy verified verifiedAt createdAt").lean();
   return users.map((u: any) => ({
     ...publicUser(u),
     interests: u.privacy?.showFriends === false ? [] : (u.interests ?? []),

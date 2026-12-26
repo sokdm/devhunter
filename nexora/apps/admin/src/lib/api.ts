@@ -41,10 +41,43 @@ export const adminApi = {
   mfaEnroll: () => request<{ secret: string; otpauthUrl: string }>("/auth/mfa/enroll", { method: "POST", body: "{}" }),
   mfaConfirm: (code: string) => request<{ ok: boolean; mfaEnabled: boolean }>("/auth/mfa/confirm", { method: "POST", body: JSON.stringify({ code }) }),
   mfaDisable: (password: string) => request<{ ok: boolean; mfaEnabled: boolean }>("/auth/mfa/disable", { method: "POST", body: JSON.stringify({ password }) }),
-  stats: () => request<{ users: number; verified: number; publishedCourses: number; upcomingCompetitions: number; activeLast7Days: number }>("/admin/stats"),
-  users: (page = 1, limit = 20) => request<{ data: AdminUser[]; meta: { page: number; limit: number; total: number; totalPages: number } }>(`/admin/users?page=${page}&limit=${limit}`),
+  stats: () => request<{ users: number; verified: number; verifiedBadges: number; banned: number; publishedCourses: number; upcomingCompetitions: number; activeLast7Days: number }>("/admin/stats"),
+  users: (page = 1, limit = 20, filters: { q?: string; status?: string; verified?: string } = {}) => {
+    const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+    if (filters.q) params.set("q", filters.q);
+    if (filters.status) params.set("status", filters.status);
+    if (filters.verified) params.set("verified", filters.verified);
+    return request<{ data: AdminUser[]; meta: { page: number; limit: number; total: number; totalPages: number } }>(`/admin/users?${params.toString()}`);
+  },
+  verifyUser: (id: string, verified: boolean) => request<{ ok: boolean; verified: boolean; verifiedAt: string | null }>(`/admin/users/${id}/verify`, { method: "PATCH", body: JSON.stringify({ verified }) }),
+  banUser: (id: string, banned: boolean, reason?: string) =>
+    request<{ ok: boolean; banned: boolean; status: string; banReason: string | null; bannedAt: string | null }>(`/admin/users/${id}/ban`, { method: "PATCH", body: JSON.stringify({ banned, reason }) }),
+  setUserPlan: (id: string, plan: string) => request<{ ok: boolean; plan: string }>(`/admin/users/${id}/plan`, { method: "PATCH", body: JSON.stringify({ plan }) }),
 };
-export interface AdminUser { id?: string; username: string; displayName: string; email: string; role: string; status: string; plan?: string; emailVerified: boolean; verified?: boolean; totalXp: number; currentStreak: number; createdAt?: string; lastLoginAt?: string }
+export interface AdminUser {
+  id?: string; username: string; displayName: string; email: string; role: string; status: string; plan?: string;
+  emailVerified: boolean; verified?: boolean; verifiedAt?: string | null;
+  totalXp: number; currentStreak: number; createdAt?: string; lastLoginAt?: string;
+  bannedAt?: string | null; banReason?: string | null;
+}
+
+export interface AdminPlan {
+  id: string; slug: string; name: string; tagline: string; description: string; tier: string; tierName: string;
+  priceLabel: string; amountMinor: number | null; currency: string | null; interval: "month" | "year" | "one_time" | "none";
+  intervalLabel: string; features: string[]; badge: string; highlight: boolean; ctaLabel: string;
+  checkoutUrl: string; checkoutEnabled: boolean; active: boolean; position: number;
+  limits: { dailyAiMessages: number; dailyVisualLessons: number; dailyQuizSubmissions: number; maxBlocksPerLesson: number; maxUploadMb: number; historyDays: number; reasoningPerDay: number; reasoningResetHours: number };
+  capabilities: Record<string, boolean>;
+  createdAt?: string; updatedAt?: string;
+}
+
+export const adminPlansApi = {
+  list: () => request<{ plans: AdminPlan[]; tiers: { id: string; name: string; rank: number }[] }>("/admin/plans"),
+  create: (body: Partial<AdminPlan>) => request<AdminPlan>("/admin/plans", { method: "POST", body: JSON.stringify(body) }),
+  update: (id: string, body: Partial<AdminPlan>) => request<AdminPlan>(`/admin/plans/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  remove: (id: string) => request<{ deleted: boolean }>(`/admin/plans/${id}`, { method: "DELETE" }),
+  move: (id: string, direction: "up" | "down") => request<{ moved: boolean }>(`/admin/plans/${id}/move`, { method: "POST", body: JSON.stringify({ direction }) }),
+};
 
 export const adminLearningApi = {
   subjects: () => request<{ data: { id: string; name: string; category: string; description?: string }[] }>("/subjects?page=1&limit=100"),

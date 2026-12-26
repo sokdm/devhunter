@@ -4,11 +4,12 @@ import Link from "next/link";
 import { AppShell } from "@/components/layout";
 import { DailyTasks } from "@/components/DailyTasks";
 import { Avatar, Badge, Button, Card, EmptyState, ErrorState, ProgressBar, Skeleton } from "@/components/ui";
-import { Bot, Flame, Sparkles, Trophy, Users, Zap } from "lucide-react";
+import { ArrowUpRight, Bot, Flame, Sparkles, Trophy, Users, Zap } from "lucide-react";
 import type { DashboardData } from "@nexora/shared";
-import { api, authApi } from "@/lib/api";
+import { api, authApi, type SessionUser } from "@/lib/api";
 import { DEMO_DASHBOARD } from "@/lib/mock";
 import GamificationCard from "@/components/GamificationCard";
+import { PlanCards } from "@/components/plans/PlanCards";
 
 export default function DashboardPage() {
   const [data, setData] = useState<DashboardData | null>(null);
@@ -16,6 +17,7 @@ export default function DashboardPage() {
   const [error, setError] = useState("");
   const [isDemo, setIsDemo] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState<SessionUser | null>(null);
 
   async function load() {
     setLoading(true); setError("");
@@ -30,6 +32,9 @@ export default function DashboardPage() {
     } finally { setLoading(false); }
   }
   useEffect(() => { load(); }, []);
+  // The upgrade panel needs the student's current tier so the plan they are on
+  // is marked instead of advertised back to them as an upgrade.
+  useEffect(() => { authApi.me().then((r) => setUser(r.user)).catch(() => {}); }, []);
 
   useEffect(() => {
     try {
@@ -102,6 +107,22 @@ export default function DashboardPage() {
                 </Card>
               </div>
               <div className="space-y-6">
+                <Card>
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <h2 className="font-bold">Your plan</h2>
+                      <p className="mt-1 text-xs text-ink-700/70 dark:text-mist-200">
+                        You are on <span className="font-semibold capitalize">{user?.plan ?? "free"}</span>. New upgrades appear here as soon as they are published.
+                      </p>
+                    </div>
+                    <Link href="/pricing" className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-brand-600 hover:underline dark:text-brand-300">
+                      See all <ArrowUpRight size={13} />
+                    </Link>
+                  </div>
+                  <div className="mt-4">
+                    <PlanCards currentTier={user?.plan ?? "free"} compact />
+                  </div>
+                </Card>
                 <Card>
                   <h2 className="font-bold">Recent achievements</h2>
                   {data.recentAchievements.length === 0 ? <div className="mt-4"><EmptyState title="No achievements yet" body="Complete your first lesson to earn your first badge. We never show fabricated achievements." /></div> : <ul className="mt-4 space-y-2">{data.recentAchievements.map((a) => <li key={a}>{a}</li>)}</ul>}

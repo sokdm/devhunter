@@ -90,7 +90,14 @@ export async function register(input: RegisterInput) {
 export async function login(identifier: string, password: string) {
   const user = await User.findOne({ $or: [{ email: identifier.toLowerCase() }, { username: identifier.toLowerCase() }] }).select("+passwordHash +mfaSecretEnc");
   if (!user || !(await verifyPassword(password, user.passwordHash))) throw unauthorized("Invalid email/username or password");
-  if (user.status !== "active") throw unauthorized("This account is not active. Please contact support.");
+  if (user.status !== "active") {
+    // Tell a banned student why, without leaking anything about other accounts.
+    const reason = user.banReason ? ` Reason: ${user.banReason}.` : "";
+    throw Object.assign(
+      new Error(`This account has been suspended.${reason} Contact support if you believe this is a mistake.`),
+      { status: 403, code: "ACCOUNT_BANNED" },
+    );
+  }
   await User.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date(), lastActiveAt: new Date() } });
   return user.toObject() as unknown as Record<string, unknown>;
 }

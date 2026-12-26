@@ -19,6 +19,7 @@ import {
   Menu,
   MessagesSquare,
   ShieldAlert,
+  ShieldCheck,
   Swords,
   Trophy,
   Users,
@@ -63,6 +64,12 @@ const NAV: NavGroup[] = [
       { href: "/competitions", label: "Competitions", icon: Trophy, description: "Weekly leagues and standings" },
       { href: "/tournaments", label: "Tournaments", icon: Swords, description: "Rounds and results" },
       { href: "/leagues", label: "Leagues", icon: Crown, description: "Promotion and demotion" },
+    ],
+  },
+  {
+    title: "Commercial",
+    items: [
+      { href: "/plans", label: "Plans", icon: ShieldCheck, description: "Subscription catalogue and pricing" },
     ],
   },
   {

@@ -1,0 +1,67 @@
+# Admin guide: verification, bans and plans
+
+Everything below is enforced by the API. The console only drives it.
+
+## Verify a student (green badge)
+
+Admin → **Users** → the **Verify** button on a row.
+
+- Granting sets `verified: true` plus `verifiedAt` / `verifiedBy` and writes an
+  audit entry (`user.verify`). Removing it clears all three (`user.unverify`).
+- The badge is **green** everywhere students see it: profile, student page,
+  community messages, group member lists and Discover.
+- Verified students are **sorted first** in user search, Discover and the admin
+  user list, then by XP. A badge therefore changes visibility, not just looks.
+
+## Ban and unban
+
+Admin → **Users** → **Ban** (asks for a reason) or **Unban**.
+
+- A ban sets `status: "suspended"`, records `banReason`, `bannedAt` and
+  `bannedBy`, and **revokes every refresh token** so an existing session stops
+  working on the next request.
+- The sign-in screen reports the ban with its reason
+  (`ACCOUNT_BANNED`), so students know why and who to contact.
+- Unbanning restores `status: "active"` and clears the ban metadata. XP, streak,
+  lessons and messages are untouched.
+- Admin and super-admin accounts cannot be banned from this screen, and nobody
+  can ban or suspend their own account.
+- Search the list by name, username or email, and filter by **verified** or
+  **banned**.
+
+## Add and publish plans
+
+Admin → **Plans** → **New plan** (or **Edit** on an existing row).
+
+| Field | What it does |
+| --- | --- |
+| Plan name | Shown on the card and used to build a unique slug |
+| Enforced tier | The real entitlement template (`free`, `go`, `pro`, `plus`) the API grants |
+| Tagline / description | Card copy |
+| Price shown to students | Shown **exactly as typed**. Empty means "Price to be announced" — the app never invents a number |
+| Currency / billing | Display metadata (`NGN`, per month, per year, one-time) |
+| Features | One per line; only claim what the tier enforces |
+| Badge | e.g. "Most popular" |
+| Highlight | Draws the card as recommended |
+| Live for students | Off hides it from every storefront |
+| Checkout URL | Leave empty until your gateway is live; the button then reads "Payments coming soon" |
+
+Saved plans appear immediately on:
+
+- the landing page **Plans** section,
+- `/pricing`,
+- the **Your plan** upgrade panel on the student dashboard (the student's current
+  tier is marked rather than sold back to them).
+
+Limits shown on a card come from the enforced tier, so a plan can never promise
+more than the API allows. The four tier plans seed themselves the first time the
+Plans page is opened, and every plan action is audited
+(`plan.create`, `plan.update`, `plan.delete`).
+
+### When the payment gateway is ready
+
+1. Create a checkout link per plan in your provider.
+2. Paste it into **Checkout URL** for that plan — the CTA becomes a direct link.
+3. Point the provider's webhook at the API and map its payload to
+   `User.plan` (`free`, `go`, `pro`, `plus`) plus `planUpdatedAt`. Nothing in the
+   storefront needs to change: the plan row already knows which tier it sells.
