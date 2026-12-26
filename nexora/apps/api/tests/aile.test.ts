@@ -11,6 +11,7 @@ import {
   parseLessonSpec,
   planAllowsQuizType,
   planEntitlements,
+  readableTextFromReply,
   planHasFeature,
   toClientLesson,
   type AileBlock,
@@ -257,7 +258,7 @@ describe("plan entitlements", () => {
   it("gates visual/interactive features by plan", () => {
     expect(planHasFeature("free", "simulations")).toBe(false);
     expect(planHasFeature("go", "simulations")).toBe(true);
-    expect(planHasFeature("free", "manual_model_selection")).toBe(false);
+    expect(planHasFeature("free", "manual_model_selection")).toBe(true);
     expect(planHasFeature("go", "manual_model_selection")).toBe(true);
     expect(planHasFeature("go", "premium_models")).toBe(false);
     expect(planHasFeature("pro", "premium_models")).toBe(true);
@@ -301,11 +302,15 @@ describe("plan entitlements", () => {
     expect(state.resetAt).toBe("2026-12-27T00:00:00.000Z");
   });
 
-  it("blocks manual model selection on Free and premium models below Pro", () => {
-    expect(modelSelectionDenial("free", "openai/gpt-4o", "openai/gpt-4o-mini")).toContain("Free plan");
+  it("lets every plan choose a model, while premium models stay plan-gated", () => {
     expect(modelSelectionDenial("free", "openai/gpt-4o-mini", "openai/gpt-4o-mini")).toBeNull();
+    expect(modelSelectionDenial("free", "anthropic/claude-3.5-haiku", "openai/gpt-4o-mini")).toBeNull();
     expect(modelSelectionDenial("free", undefined, "openai/gpt-4o-mini")).toBeNull();
     expect(modelSelectionDenial("go", "openai/gpt-4o", "openai/gpt-4o-mini")).toBeNull();
+    expect(modelSelectionDenial("plus", "openai/gpt-4o", "openai/gpt-4o-mini")).toBeNull();
+    // Premium access is a separate feature flag, not a selection block.
+    expect(planHasFeature("free", "premium_models")).toBe(false);
+    expect(planHasFeature("pro", "premium_models")).toBe(true);
   });
 });
 
@@ -364,5 +369,59 @@ describe("attachment safety", () => {
   it("strips scripts and null bytes from extracted text", () => {
     const cleaned = sanitizeExtractedText("Hello\u0000<script>alert(1)</script>world");
     expect(cleaned).toBe("Helloworld");
+  });
+});
+
+describe("lesson JSON recovery", () => {
+  it("folds quiz questions emitted as top-level blocks into a quiz block", () => {
+    const reply = JSON.stringify({
+      schemaVersion: 1,
+      title: "Photosynthesis quiz",
+      subject: "Biology",
+      level: "standard",
+      blocks: [
+        { type: "paragraph", text: "Let's check what you remember." },
+        { type: "multiple_choice", prompt: "Where does photosynthesis happen?", options: ["Roots", "Leaves"], answerIndex: 1 },
+        { type: "true_false", prompt: "Oxygen is a by-product.", answer: "True" },
+      ],
+      followUps: ["Want another quiz?"],
+    });
+    const parsed = parseLessonSpec(reply);
+    expect(parsed.ok).toBe(true);
+    const types = parsed.lesson?.blocks.map((block) => block.type) ?? [];
+    expect(types).toContain("paragraph");
+    expect(types).toContain("quiz");
+    expect(types).not.toContain("multiple_choice");
+    const quiz = parsed.lesson?.blocks.find((block): block is AileQuizBlock => block.type === "quiz");
+    expect(quiz?.questions).toHaveLength(2);
+    expect(quiz?.questions[0]).toMatchObject({ type: "multiple_choice", answerIndex: 1 });
+    expect(quiz?.questions[1]).toMatchObject({ type: "true_false", answer: true });
+  });
+
+  it("never shows raw JSON when a reply cannot be structured", () => {
+    const broken = '{"schemaVersion":1,"title":"Broken","blocks":[{"type":"paragraph","text":"Plants make food."},{"type":"nonsense"}]';
+    const parsed = parseLessonSpec(broken);
+    expect(parsed.fallbackUsed).toBe(true);
+    const text = parsed.lesson?.plainText ?? "";
+    expect(text).not.toContain('"schemaVersion"');
+    expect(text).not.toContain('{"');
+  });
+
+  it("extracts readable study notes from an unvalidated payload", () => {
+    const text = readableTextFromReply(
+      JSON.stringify({
+        title: "The Calvin cycle",
+        intro: "It fixes carbon dioxide.",
+        blocks: [
+          { type: "key_point", title: "Steps", points: ["Fixation", "Reduction"] },
+          { type: "formula", latex: "CO_2 + RuBP", description: "Carbon fixation" },
+        ],
+        followUps: ["Do you want a quiz?"],
+      }),
+    );
+    expect(text).toContain("The Calvin cycle");
+    expect(text).toContain("Fixation");
+    expect(text).toContain("Do you want a quiz?");
+    expect(text).not.toContain("{");
   });
 });

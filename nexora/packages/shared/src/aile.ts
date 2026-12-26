@@ -625,6 +625,153 @@ export function lessonToPlainText(spec: Pick<AileLessonSpec, "title" | "intro" |
  * Validates raw model output. Never throws: malformed replies degrade to a
  * readable text lesson so a student is never shown a blank answer.
  */
+/**
+ * Models sometimes emit quiz questions as top-level blocks ("multiple_choice",
+ * "true_false", …) instead of wrapping them in a `quiz` block. That is a very
+ * common and harmless mistake, so we fold those blocks into a quiz block rather
+ * than rejecting the whole lesson and dumping raw JSON on the student.
+ */
+const QUIZ_LIKE_BLOCK_TYPES = new Set([
+  "multiple_choice",
+  "multiple_select",
+  "true_false",
+  "fill_blank",
+  "matching",
+  "ordering",
+  "short_answer",
+  "question",
+]);
+
+function normalizeQuestionLike(block: Record<string, unknown>): Record<string, unknown> | null {
+  const question: Record<string, unknown> = { ...block };
+  if (question.type === "question") {
+    question.type = Array.isArray(question.options) && question.options.length >= 2 ? "multiple_choice" : "short_answer";
+  }
+  const options = Array.isArray(question.options) ? question.options : undefined;
+  const answer = question.answer;
+  if (question.type === "multiple_choice") {
+    if (!Number.isInteger(question.answerIndex) && Number.isInteger(answer)) question.answerIndex = answer;
+    if (!Number.isInteger(question.answerIndex) && typeof answer === "string" && options) {
+      const index = options.findIndex((option) => String(option).trim().toLowerCase() === answer.trim().toLowerCase());
+      if (index >= 0) question.answerIndex = index;
+    }
+    delete question.answer;
+  }
+  if (question.type === "true_false") {
+    if (typeof answer === "string") question.answer = /^true$/i.test(answer.trim());
+    if (!options) question.options = ["True", "False"];
+  }
+  delete question.title;
+  return quizQuestionSchema.safeParse(question).success ? question : null;
+}
+
+/** Folds misplaced quiz-question blocks into a single valid `quiz` block. */
+export function coerceLessonCandidate(parsed: unknown): unknown {
+  if (!parsed || typeof parsed !== "object") return parsed;
+  const spec = parsed as Record<string, unknown>;
+  if (!Array.isArray(spec.blocks)) return parsed;
+  const kept: unknown[] = [];
+  const questions: Record<string, unknown>[] = [];
+  for (const block of spec.blocks) {
+    const type = (block as Record<string, unknown> | null)?.type;
+    if (typeof type === "string" && QUIZ_LIKE_BLOCK_TYPES.has(type)) {
+      const question = normalizeQuestionLike(block as Record<string, unknown>);
+      if (question) questions.push(question);
+      continue;
+    }
+    kept.push(block);
+  }
+  if (!questions.length) return parsed;
+  const appended = questions.slice(0, AILE_MAX_QUIZ_QUESTIONS);
+  const quizIndex = kept.findIndex((block) => (block as Record<string, unknown> | null)?.type === "quiz");
+  if (quizIndex >= 0) {
+    const quiz = kept[quizIndex] as Record<string, unknown>;
+    const existing = Array.isArray(quiz.questions) ? (quiz.questions as unknown[]) : [];
+    kept[quizIndex] = { ...quiz, questions: [...existing, ...appended].slice(0, AILE_MAX_QUIZ_QUESTIONS) };
+  } else {
+    kept.push({ type: "quiz", title: "Quick knowledge check", mode: "practice", questions: appended });
+  }
+  return { ...spec, blocks: kept };
+}
+
+/**
+ * Turns a model reply that failed structured validation into readable study
+ * notes. A student must never see raw JSON in the chat, so prose fields are
+ * pulled out of the payload and everything else is dropped.
+ */
+export function readableTextFromReply(raw: string): string {
+  const json = extractJsonObject(raw);
+  if (json) {
+    try {
+      const parsed = JSON.parse(json) as Record<string, unknown>;
+      const parts: string[] = [];
+      const push = (value: unknown) => {
+        if (typeof value === "string" && value.trim()) parts.push(value.trim());
+      };
+      push(parsed.title);
+      push(parsed.intro);
+      const blocks = Array.isArray(parsed.blocks) ? (parsed.blocks as Record<string, unknown>[]) : [];
+      for (const block of blocks) {
+        if (!block || typeof block !== "object") continue;
+        switch (block.type) {
+          case "heading":
+          case "paragraph":
+          case "text":
+            push(block.text);
+            break;
+          case "definition":
+            push(`${String(block.term ?? "")} — ${String(block.definition ?? "")}`);
+            break;
+          case "key_point":
+          case "summary":
+            push(block.title);
+            for (const point of Array.isArray(block.points) ? block.points : []) push(`• ${String(point)}`);
+            break;
+          case "example":
+            push(block.title);
+            push(block.problem);
+            for (const step of Array.isArray(block.steps) ? block.steps : []) push(String(step));
+            push(block.answer);
+            break;
+          case "warning":
+          case "tip":
+            push(block.title);
+            push(block.text);
+            break;
+          case "formula":
+            push(block.description);
+            push(typeof block.latex === "string" ? `$$${block.latex}$$` : "");
+            break;
+          case "steps":
+            push(block.title);
+            for (const step of Array.isArray(block.steps) ? (block.steps as Record<string, unknown>[]) : []) {
+              push(`${String(step.title ?? "")}: ${String(step.body ?? "")}`);
+            }
+            break;
+          default: {
+            if (Array.isArray(block.questions)) {
+              for (const question of block.questions as Record<string, unknown>[]) push(question?.prompt);
+            } else {
+              push(block.text ?? block.title);
+            }
+          }
+        }
+      }
+      for (const followUp of Array.isArray(parsed.followUps) ? parsed.followUps : []) push(String(followUp));
+      const text = parts.join("\n\n").trim();
+      if (text) return text.slice(0, 6000);
+    } catch {
+      /* fall through to the plain-text path */
+    }
+  }
+  const cleaned = raw
+    .replace(/```(?:json)?[\s\S]*?```/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned || cleaned.startsWith("{")) return "";
+  return cleaned.slice(0, 6000);
+}
+
 export function parseLessonSpec(raw: string, options: { maxChars?: number; maxBlocks?: number; fallbackText?: string } = {}): LessonParseResult {
   const maxChars = Math.min(options.maxChars ?? AILE_MAX_CHARS, AILE_MAX_CHARS);
   if (typeof raw !== "string" || !raw.trim()) {
@@ -643,7 +790,12 @@ export function parseLessonSpec(raw: string, options: { maxChars?: number; maxBl
   } catch {
     return { ok: false, error: "The AI reply contained invalid JSON.", fallbackUsed: true, lesson: buildFallbackLesson(options.fallbackText ?? raw) };
   }
-  const result = lessonSpecSchema.safeParse(parsed);
+  let result = lessonSpecSchema.safeParse(parsed);
+  if (!result.success) {
+    // Retry once after folding misplaced quiz blocks into a valid quiz block.
+    const coerced = lessonSpecSchema.safeParse(coerceLessonCandidate(parsed));
+    if (coerced.success) result = coerced;
+  }
   if (!result.success) {
     return {
       ok: false,
@@ -670,7 +822,7 @@ export function parseLessonSpec(raw: string, options: { maxChars?: number; maxBl
 }
 
 export function buildFallbackLesson(text: string): StoredLesson {
-  const clean = text.replace(/```[\s\S]*?```/g, "").trim().slice(0, 6000) || "The tutor could not build a lesson for that question. Try rephrasing it.";
+  const clean = readableTextFromReply(text) || "The tutor could not build a structured lesson for that question. Ask again and Tessa will explain it in plain words.";
   return {
     schemaVersion: AILE_SCHEMA_VERSION,
     title: "Explanation",

@@ -5,6 +5,50 @@ import { CLIENT_API_BASE } from "./api-base";
 // Same-origin proxy: the upstream API is resolved at runtime on the server.
 export const TUTOR_API = CLIENT_API_BASE;
 
+/**
+ * Older lessons could be stored before structured-output recovery existed, so
+ * their text may still be the model's raw JSON. Students must never see that.
+ */
+export function humanizeJsonText(text: string): string {
+  const trimmed = (text ?? "").trim();
+  if (!trimmed.startsWith("{")) return text;
+  try {
+    const parsed = JSON.parse(trimmed) as {
+      title?: string;
+      intro?: string;
+      blocks?: { type?: string; text?: string; title?: string; points?: string[]; prompt?: string; questions?: { prompt?: string }[] }[];
+      followUps?: string[];
+    };
+    const parts: string[] = [];
+    const push = (value?: string) => {
+      if (value && value.trim()) parts.push(value.trim());
+    };
+    push(parsed.title);
+    push(parsed.intro);
+    for (const block of Array.isArray(parsed.blocks) ? parsed.blocks : []) {
+      push(block?.text ?? block?.title);
+      for (const point of Array.isArray(block?.points) ? block.points : []) push(`• ${point}`);
+      push(block?.prompt);
+      for (const question of Array.isArray(block?.questions) ? block.questions : []) push(question?.prompt);
+    }
+    for (const followUp of Array.isArray(parsed.followUps) ? parsed.followUps : []) push(followUp);
+    return parts.join("\n\n").trim() || "This answer was saved without formatting. Ask Tessa to explain it again.";
+  } catch {
+    return "This answer was saved without formatting. Ask Tessa to explain it again.";
+  }
+}
+
+/** Replaces JSON-looking lesson text with readable prose before rendering. */
+export function sanitizeLessonForDisplay(lesson: ClientLesson): ClientLesson {
+  const blocks = lesson.blocks.map((block) => {
+    if (block.type !== "paragraph" && block.type !== "text") return block;
+    const text = (block as { text?: string }).text;
+    if (typeof text !== "string" || !text.trim().startsWith("{")) return block;
+    return { ...block, text: humanizeJsonText(text) } as typeof block;
+  });
+  return { ...lesson, blocks, plainText: humanizeJsonText(lesson.plainText) };
+}
+
 export class TutorApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);

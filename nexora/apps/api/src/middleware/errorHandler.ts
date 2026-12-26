@@ -1,10 +1,17 @@
 import type { NextFunction, Request, Response } from "express";
+import { ZodError } from "zod";
 import { ApiError } from "../utils/response.js";
 import { logger } from "../config/logger.js";
 
 export function errorHandler(err: Error, _req: Request, res: Response, _next: NextFunction) {
   if ((err as Error & { status?: number }).status === 413) {
     return res.status(413).json({ success: false, error: { code: "PAYLOAD_TOO_LARGE", message: err.message } });
+  }
+  if (err instanceof ZodError) {
+    return res.status(400).json({
+      success: false,
+      error: { code: "BAD_REQUEST", message: "Validation failed", details: err.flatten().fieldErrors },
+    });
   }
   if (err instanceof ApiError) {
     return res.status(err.status).json({ success: false, error: { code: err.code, message: err.message, ...(err.details !== undefined ? { details: err.details } : {}) } });

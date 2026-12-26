@@ -3,8 +3,9 @@ import { useEffect, useState } from "react";
 import { AppShell } from "@/components/layout";
 import { Avatar, Badge, Button, Card, Input, Label, ProgressBar, Select } from "@/components/ui";
 import { EDUCATION_LEVELS, LEARNING_GOALS, SUBJECTS } from "@nexora/shared";
-import { api, authApi, type SessionUser } from "@/lib/api";
+import { api, authApi, describeRequestFailure, mediaApi, type SessionUser } from "@/lib/api";
 import { gamificationApi } from "@/lib/gamification";
+import { Upload } from "lucide-react";
 
 interface Privacy { showCountry: boolean; showEmail: boolean; showRankings: boolean; showStreak: boolean; showAchievements: boolean; profileVisibility: string }
 
@@ -13,11 +14,41 @@ export default function ProfilePage() {
   const [privacy, setPrivacy] = useState<Privacy | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [uploadsConfigured, setUploadsConfigured] = useState<boolean | null>(null);
 
   useEffect(() => {
     authApi.me().then((r) => setUser(r.user)).catch(() => setError("Please log in to view your profile."));
     api.get<{ privacy: Privacy }>("/users/me/privacy").then((r) => setPrivacy(r.privacy)).catch(() => {});
+    mediaApi.status().then((r) => setUploadsConfigured(r.configured)).catch(() => setUploadsConfigured(false));
   }, []);
+
+  async function uploadAvatar(file: File) {
+    setError("");
+    setMessage("");
+    if (file.size > 4 * 1024 * 1024) {
+      setError("That image is larger than 4 MB. Please choose a smaller one.");
+      return;
+    }
+    setUploadingAvatar(true);
+    try {
+      const image = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(new Error("The file could not be read."));
+        reader.readAsDataURL(file);
+      });
+      const result = await mediaApi.uploadAvatar(image);
+      setUser(result.user);
+      setUploadsConfigured(true);
+      setMessage("Avatar uploaded.");
+    } catch (uploadError) {
+      setError(describeRequestFailure(uploadError, "The avatar could not be uploaded."));
+      if (uploadError instanceof Error && /not configured/i.test(uploadError.message)) setUploadsConfigured(false);
+    } finally {
+      setUploadingAvatar(false);
+    }
+  }
 
   async function saveProfile(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -86,10 +117,39 @@ export default function ProfilePage() {
                   <div><Label htmlFor="displayName">Display name</Label><Input id="displayName" name="displayName" defaultValue={user.displayName} required /></div>
                   <div><Label htmlFor="country">Country</Label><Input id="country" name="country" defaultValue={user.country ?? ""} /></div>
                   <div><Label htmlFor="preferredLanguage">Preferred language</Label><Select id="preferredLanguage" name="preferredLanguage" defaultValue={user.preferredLanguage ?? "en"}><option value="en">English</option><option value="es">Spanish</option><option value="fr">French</option><option value="yo">Yoruba</option><option value="ha">Hausa</option><option value="ig">Igbo</option></Select></div>
-                  <div><Label htmlFor="avatarUrl">Avatar image URL</Label><Input id="avatarUrl" name="avatarUrl" type="url" defaultValue={user.avatarUrl ?? ""} placeholder="https://…" /></div>
+                  <div>
+                    <Label htmlFor="avatarFile">Profile photo</Label>
+                    <div className="mt-1 flex flex-wrap items-center gap-3">
+                      <Avatar name={user.displayName} src={user.avatarUrl} size={48} />
+                      <label
+                        htmlFor="avatarFile"
+                        className={`inline-flex cursor-pointer items-center gap-2 rounded-full border border-mist-200 px-3.5 py-2 text-sm font-semibold text-ink-900 transition hover:bg-mist-100 dark:border-ink-700 dark:text-white dark:hover:bg-ink-800 ${uploadingAvatar ? "pointer-events-none opacity-60" : ""}`}
+                      >
+                        <Upload size={15} aria-hidden />
+                        {uploadingAvatar ? "Uploading…" : user.avatarUrl ? "Replace photo" : "Upload photo"}
+                      </label>
+                      <input
+                        id="avatarFile"
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        className="hidden"
+                        onChange={(event) => {
+                          const file = event.target.files?.[0];
+                          if (file) void uploadAvatar(file);
+                          event.target.value = "";
+                        }}
+                      />
+                      <span className="text-xs text-ink-700/60 dark:text-mist-200">PNG, JPEG or WebP · up to 4 MB</span>
+                    </div>
+                    {uploadsConfigured === false && (
+                      <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">
+                        Image uploads are not configured on this server yet — add the Cloudinary keys to the API service. You can paste an image link below instead.
+                      </p>
+                    )}
+                  </div>
+                  <div><Label htmlFor="avatarUrl">Or paste an image link</Label><Input id="avatarUrl" name="avatarUrl" type="url" defaultValue={user.avatarUrl ?? ""} placeholder="https://…" /></div>
                   <Button type="submit">Save profile</Button>
                 </form>
-                <p className="mt-4 text-xs text-ink-700/60 dark:text-mist-200">Direct uploads via Cloudinary arrive with media support; URL avatars work today.</p>
               </Card>
               <Card>
                 <h2 className="font-bold">Privacy settings</h2>

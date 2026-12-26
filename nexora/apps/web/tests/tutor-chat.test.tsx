@@ -26,7 +26,7 @@ const FREE_ENTITLEMENTS: EntitlementResponse = {
     diagrams: false,
     images: false,
     formulas: true,
-    manual_model_selection: false,
+    manual_model_selection: true,
     premium_models: false,
     save_lessons: false,
     bookmarks: false,
@@ -90,9 +90,9 @@ describe("tutor chat shell", () => {
     expect(screen.getByLabelText(/Explanation depth/)).toBeInTheDocument();
     expect(screen.getByLabelText(/Learning level/)).toBeInTheDocument();
     expect(screen.getByRole("switch", { name: /Visual lessons/ })).toHaveAttribute("aria-checked", "true");
-    // Free accounts cannot choose a model.
-    await waitFor(() => expect(screen.getByLabelText("AI model")).toBeDisabled());
-    expect(screen.getByText(/Manual model selection is a paid capability/)).toBeInTheDocument();
+    // Every plan can choose a model; only premium models stay gated.
+    await waitFor(() => expect(screen.getByLabelText("AI model")).toBeEnabled());
+    expect(screen.getByText(/Premium models \(★\) unlock with Pro or Plus/)).toBeInTheDocument();
   });
 
   it("opens the mobile conversation drawer and starts a new chat", async () => {

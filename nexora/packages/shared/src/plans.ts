@@ -69,7 +69,9 @@ const baseFeatures: Record<PlanFeature, boolean> = {
   diagrams: false,
   images: false,
   formulas: true,
-  manual_model_selection: false,
+  // Choosing the model is part of the tutor experience on every plan; only the
+  // premium models themselves stay plan-gated (`premium_models`).
+  manual_model_selection: true,
   premium_models: false,
   save_lessons: false,
   bookmarks: false,
