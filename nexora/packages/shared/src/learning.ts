@@ -222,7 +222,17 @@ export const tutorMessageSchema = z.object({
   conversationId: z.string().optional(), message: z.string().trim().min(1).max(4000),
   mode: z.enum(TUTOR_MODES).default("general"), level: z.enum(TUTOR_LEVELS).default("standard"),
   subject: z.string().trim().max(60).optional(), channel: z.enum(["text", "voice"]).default("text"),
-  model: z.string().trim().min(1).max(120).regex(/^[a-zA-Z0-9._:/-]+$/, "Invalid model id").optional(),
+  // Optional model preference. It is never trusted: the server resolves it
+  // against the allowlist and falls back to the configured default, so a stale
+  // value saved in the browser can never break every tutor request.
+  model: z
+    .string()
+    .trim()
+    .max(120)
+    .optional()
+    // Any unusable value (wrong type, too long) is treated as "no preference"
+    // instead of failing the whole request — the server then uses its default.
+    .catch(undefined),
 });
 export const generateQuizSchema = z.object({
   subject: z.string().trim().min(2).max(60), topic: z.string().trim().min(2).max(120),

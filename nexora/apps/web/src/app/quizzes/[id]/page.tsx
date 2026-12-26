@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { AppShell } from "@/components/layout";
 import { Skeleton } from "@/components/ui";
@@ -26,6 +27,7 @@ export default function TriviaPlayerPage() {
   const [streak, setStreak] = useState(0);
   const [locked, setLocked] = useState<Record<number, boolean>>({});
   const [error, setError] = useState("");
+  const [loaded, setLoaded] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const submitted = useRef(false);
@@ -34,7 +36,7 @@ export default function TriviaPlayerPage() {
     learningApi.startQuiz(id).then((r) => {
       setQuestions(r.questions); setAttemptId(r.attemptId);
       if (r.timeLimitSeconds > 0) setQuizSecondsLeft(Math.max(0, Math.floor((new Date(r.deadline ?? Date.now()).getTime() - Date.now()) / 1000)));
-    }).catch(() => setError("Sign in to play this trivia round."));
+    }).catch(() => setError("Sign in to play this trivia round.")).finally(() => setLoaded(true));
   }, [id]);
 
   const persist = useCallback((next: Record<string, unknown>) => {
@@ -106,7 +108,18 @@ export default function TriviaPlayerPage() {
   }
 
   if (error) return <AppShell><p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-200">{error}</p></AppShell>;
-  if (!questions.length) return <AppShell><div className="mx-auto max-w-3xl"><Skeleton className="h-72" /></div></AppShell>;
+  if (!loaded) return <AppShell><div className="mx-auto max-w-3xl"><Skeleton className="h-72" /></div></AppShell>;
+  if (!questions.length) {
+    return (
+      <AppShell>
+        <div className="mx-auto max-w-3xl rounded-2xl border border-mist-200 bg-white p-6 text-center dark:border-ink-700 dark:bg-ink-900">
+          <h1 className="text-lg font-extrabold text-ink-900 dark:text-white">This round has no questions yet</h1>
+          <p className="mt-1 text-sm text-ink-700/75 dark:text-mist-200">An administrator needs to publish questions to this round. Pick another round in the meantime.</p>
+          <Link href="/quizzes" className="mt-4 inline-flex rounded-full bg-brand-600 px-4 py-2 text-sm font-semibold text-white">Back to trivia</Link>
+        </div>
+      </AppShell>
+    );
+  }
 
   const q = questions[index];
   const progress = Math.round(((index + (locked[index] ? 1 : 0)) / questions.length) * 100);

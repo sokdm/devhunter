@@ -12,8 +12,14 @@ export default function QuizzesPage() {
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [error, setError] = useState("");
   const [subject, setSubject] = useState("all");
+  const [loading, setLoading] = useState(true);
   useEffect(() => {
-    learningApi.quizzes().then((r) => setQuizzes((r as unknown as { data?: Quiz[] }).data ?? [])).catch(() => setError("Quizzes are unavailable right now."));
+    let active = true;
+    learningApi.quizzes()
+      .then((r) => { if (active) setQuizzes((r as unknown as { data?: Quiz[] }).data ?? []); })
+      .catch(() => { if (active) setError("Trivia rounds could not be loaded. Check your connection and try again."); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, []);
   const subjects = Array.from(new Set(quizzes.map((q) => q.subject)));
   const visible = subject === "all" ? quizzes : quizzes.filter((q) => q.subject === subject);
@@ -28,7 +34,13 @@ export default function QuizzesPage() {
         ))}
       </div>
       {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-200">{error}</p>}
-      {quizzes.length === 0 && !error ? <div className="mt-6"><Skeleton className="h-40" /></div> : (
+      {loading ? (
+        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3"><Skeleton className="h-40" /><Skeleton className="h-40" /><Skeleton className="h-40" /></div>
+      ) : quizzes.length === 0 ? (
+        <div className="mt-6">
+          <EmptyState title="No trivia rounds yet" body="An administrator publishes rounds from the admin console → Quizzes. Rounds appear here as soon as they are published, along with the starter question bank." />
+        </div>
+      ) : (
         <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {visible.map((q) => (
             <Card key={q.id} className="flex flex-col">
