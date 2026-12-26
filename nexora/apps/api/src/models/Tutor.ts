@@ -6,9 +6,9 @@ const convSchema = new Schema<ITutorConversation>(
 );
 export const TutorConversation = (mongoose.models.TutorConversation as Model<ITutorConversation>) ?? mongoose.model<ITutorConversation>("TutorConversation", convSchema);
 
-export interface ITutorMessage { _id: Types.ObjectId; conversation: Types.ObjectId; user: Types.ObjectId; role: "user" | "assistant"; content: string; mode: string; level: string; model?: string; createdAt?: Date; updatedAt?: Date }
+export interface ITutorMessage { _id: Types.ObjectId; conversation: Types.ObjectId; user: Types.ObjectId; role: "user" | "assistant"; content: string; mode: string; level: string; model?: string; lessonId?: string; createdAt?: Date; updatedAt?: Date }
 const msgSchema = new Schema<ITutorMessage>(
-  { conversation: { type: Schema.Types.ObjectId, ref: "TutorConversation", required: true, index: true }, user: { type: Schema.Types.ObjectId, ref: "User", required: true }, role: { type: String, enum: ["user", "assistant"], required: true }, content: { type: String, required: true, maxlength: 20000 }, mode: { type: String, default: "general" }, level: { type: String, default: "standard" }, model: { type: String } },
+  { conversation: { type: Schema.Types.ObjectId, ref: "TutorConversation", required: true, index: true }, user: { type: Schema.Types.ObjectId, ref: "User", required: true }, role: { type: String, enum: ["user", "assistant"], required: true }, content: { type: String, required: true, maxlength: 60000 }, mode: { type: String, default: "general" }, level: { type: String, default: "standard" }, model: { type: String }, lessonId: { type: String, index: true } },
   { timestamps: true, versionKey: false },
 );
 export const TutorMessage = (mongoose.models.TutorMessage as Model<ITutorMessage>) ?? mongoose.model<ITutorMessage>("TutorMessage", msgSchema);

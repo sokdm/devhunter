@@ -3,7 +3,7 @@ import type { Request } from "express";
 import { requireAuth, requirePermission } from "../middleware/auth.js";
 import { validateBody } from "../middleware/validate.js";
 import { send } from "../utils/response.js";
-import { xpRulesUpdateSchema, levelThresholdsSchema, leagueConfigSchema, achievementCreateSchema, tournamentCreateSchema, prizeCreateSchema, announcementCreateSchema, type TournamentStatus } from "@nexora/shared";
+import { isPlanId, xpRulesUpdateSchema, levelThresholdsSchema, leagueConfigSchema, achievementCreateSchema, tournamentCreateSchema, prizeCreateSchema, announcementCreateSchema, type TournamentStatus } from "@nexora/shared";
 import { getSettings, saveSettings } from "../services/gamificationSettings.js";
 import { seedAchievements, awardBadge, badgeCatalog } from "../services/achievementService.js";
 import { Achievement, UserAchievement, Prize, Reward } from "../models/Gamification.js";
@@ -170,6 +170,19 @@ router.post("/users/:id/suspend", requirePermission("user:ban"), async (req: Req
     send(res, { ok: true, status: user.status });
   } catch (e) { next(e); }
 });
+// Plan changes are the only way to grant Go/Pro/Plus until billing is connected.
+// Prices are deliberately not part of the application; this endpoint just moves
+// an account onto an existing entitlement tier and audits the change.
+router.patch("/users/:id/plan", requirePermission("admin:write"), validateBody(z.object({ plan: z.enum(["free", "go", "pro", "plus"]) })), async (req: Request, res, next) => {
+  try {
+    if (!isPlanId(req.body.plan)) throw Object.assign(new Error("Unknown plan"), { status: 400 });
+    const user = await User.findByIdAndUpdate(req.params.id, { $set: { plan: req.body.plan, planUpdatedAt: new Date() } }, { new: true });
+    if (!user) throw Object.assign(new Error("User not found"), { status: 404 });
+    await audit(new Types.ObjectId(req.user!.id), "user.plan", "user", req.params.id, { plan: req.body.plan });
+    send(res, { ok: true, plan: user.plan });
+  } catch (e) { next(e); }
+});
+
 router.post("/users/:id/restore", requirePermission("user:ban"), async (req: Request, res, next) => {
   try {
     const user = await User.findByIdAndUpdate(req.params.id, { $set: { status: "active" } }, { new: true });

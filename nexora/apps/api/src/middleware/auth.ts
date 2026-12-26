@@ -2,7 +2,7 @@ import type { NextFunction, Request, Response } from "express";
 import { COOKIE_ACCESS, verifyAccessToken } from "../utils/tokens.js";
 import { forbidden, unauthorized } from "../utils/response.js";
 import { User } from "../models/User.js";
-import { roleHasPermission } from "@nexora/shared";
+import { normalizePlan, roleHasPermission, type PlanId } from "@nexora/shared";
 import type { Permission, Role } from "@nexora/shared";
 
 export interface AuthedUser {
@@ -11,6 +11,7 @@ export interface AuthedUser {
   role: Role;
   emailVerified: boolean;
   onboardingCompleted: boolean;
+  plan: PlanId;
 }
 declare global {
   namespace Express {
@@ -25,7 +26,7 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
     const token = req.cookies?.[COOKIE_ACCESS] ?? req.headers.authorization?.replace(/^Bearer\s+/i, "");
     if (!token) throw new Error("missing");
     const claims = verifyAccessToken(token);
-    const user = await User.findById(claims.sub).select("username role emailVerified onboardingCompleted status").lean();
+    const user = await User.findById(claims.sub).select("username role emailVerified onboardingCompleted status plan").lean();
     if (!user || user.status !== "active") throw new Error("inactive");
     req.user = {
       id: String(user._id),
@@ -33,6 +34,7 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
       role: user.role as Role,
       emailVerified: user.emailVerified,
       onboardingCompleted: user.onboardingCompleted,
+      plan: normalizePlan(user.plan),
     };
     next();
   } catch {

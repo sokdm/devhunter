@@ -5,16 +5,6 @@ import { validateBody } from "../middleware/validate.js";
 import { requireAuth } from "../middleware/auth.js";
 import { send } from "../utils/response.js";
 import { TutorConversation, TutorMessage } from "../models/Tutor.js";
-import * as tutor from "../services/aiTutorService.js";
-import { badRequest } from "../utils/response.js";
-
-const allowedAudioTypes = new Set(["audio/webm", "audio/ogg", "audio/mp4", "audio/wav"]);
-function handleAudioUploadError(error: unknown, _req: express.Request, _res: express.Response, next: express.NextFunction) {
-  if (error && typeof error === "object" && "type" in error && error.type === "entity.too.large") {
-    return next(Object.assign(new Error("Audio upload exceeds the 8 MB limit"), { status: 413 }));
-  }
-  return next(error);
-}
 
 export const tutorRouter = Router();
 tutorRouter.use(requireAuth);
@@ -92,7 +82,7 @@ tutorRouter.post("/messages/stream", validateBody(tutorMessageSchema), async (re
     const history = await tutor.buildContext(String(conv._id));
     const system = `Your name is Tessa. Speak conversationally and naturally. ${tutor.TUTOR_SYSTEM_PROMPTS[req.body.mode] ?? tutor.TUTOR_SYSTEM_PROMPTS.general} ${tutor.LEVEL_INSTRUCTIONS[req.body.level] ?? ""}${req.body.subject ? ` Focus on ${req.body.subject}.` : ""}`;
     const model = tutor.resolveTutorModel(req.body.model);
-    tutor.assertTutorModelAllowed(model);
+    tutor.assertTutorModelAllowed(req.user!.plan, model, req.body.model);
     const controller = new AbortController();
     let clientDisconnected = false;
     res.on("close", () => { if (!res.writableEnded) { clientDisconnected = true; controller.abort(); } });
@@ -132,3 +122,32 @@ tutorRouter.post("/messages/stream", validateBody(tutorMessageSchema), async (re
     res.end();
   } catch (e) { if (!res.destroyed) next(e); }
 });
+
+tutorRouter.patch("/conversations/:id", async (req, res, next) => {
+  try {
+    const title = String((req.body as { title?: unknown })?.title ?? "").trim().slice(0, 120);
+    if (!title) return next(badRequest("A conversation title is required."));
+    const conv = await TutorConversation.findOneAndUpdate({ _id: req.params.id, user: req.user!.id }, { $set: { title } }, { new: true }).lean();
+    if (!conv) return next(badRequest("Conversation not found"));
+    return send(res, { id: String(conv._id), title: conv.title });
+  } catch (e) { next(e); }
+});
+
+tutorRouter.delete("/conversations/:id", async (req, res, next) => {
+  try {
+    const conv = await TutorConversation.findOneAndDelete({ _id: req.params.id, user: req.user!.id }).lean();
+    if (!conv) return next(badRequest("Conversation not found"));
+    await TutorMessage.deleteMany({ conversation: conv._id, user: req.user!.id });
+    return send(res, { deleted: true });
+  } catch (e) { next(e); }
+});
+import * as tutor from "../services/aiTutorService.js";
+import { badRequest } from "../utils/response.js";
+
+const allowedAudioTypes = new Set(["audio/webm", "audio/ogg", "audio/mp4", "audio/wav"]);
+function handleAudioUploadError(error: unknown, _req: express.Request, _res: express.Response, next: express.NextFunction) {
+  if (error && typeof error === "object" && "type" in error && error.type === "entity.too.large") {
+    return next(Object.assign(new Error("Audio upload exceeds the 8 MB limit"), { status: 413 }));
+  }
+  return next(error);
+}

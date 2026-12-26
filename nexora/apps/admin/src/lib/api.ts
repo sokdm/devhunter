@@ -15,7 +15,7 @@ export const adminApi = {
   stats: () => request<{ users: number; verified: number; publishedCourses: number; upcomingCompetitions: number; activeLast7Days: number }>("/admin/stats"),
   users: (page = 1, limit = 20) => request<{ data: AdminUser[]; meta: { page: number; limit: number; total: number; totalPages: number } }>(`/admin/users?page=${page}&limit=${limit}`),
 };
-export interface AdminUser { id?: string; username: string; displayName: string; email: string; role: string; status: string; emailVerified: boolean; totalXp: number; currentStreak: number; createdAt?: string; lastLoginAt?: string }
+export interface AdminUser { id?: string; username: string; displayName: string; email: string; role: string; status: string; plan?: string; emailVerified: boolean; totalXp: number; currentStreak: number; createdAt?: string; lastLoginAt?: string }
 
 export const adminLearningApi = {
   subjects: () => request<{ data: { id: string; name: string; category: string; description?: string }[] }>("/subjects?page=1&limit=100"),
@@ -53,4 +53,5 @@ export const adminGamificationApi = {
   archiveWeekly: (weekKey: string) => request("/admin/competitions/weekly/archive", { method: "POST", body: JSON.stringify({ weekKey }) }),
   suspendUser: (id: string) => request(`/admin/users/${id}/suspend`, { method: "POST", body: "{}" }),
   restoreUser: (id: string) => request(`/admin/users/${id}/restore`, { method: "POST", body: "{}" }),
+  setUserPlan: (id: string, plan: string) => request(`/admin/users/${id}/plan`, { method: "PATCH", body: JSON.stringify({ plan }) }),
 };

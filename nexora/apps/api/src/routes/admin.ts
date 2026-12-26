@@ -25,7 +25,7 @@ adminRouter.get("/users", validateQuery(paginationSchema), async (req, res, next
   try {
     const { page, limit } = req.query as unknown as { page: number; limit: number };
     const [users, total] = await Promise.all([
-      User.find().select("username displayName email role status emailVerified totalXp currentStreak createdAt lastLoginAt").sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+      User.find().select("username displayName email role status plan emailVerified totalXp currentStreak createdAt lastLoginAt").sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
       User.countDocuments(),
     ]);
     return sendPaginated(res, users.map((u) => ({ ...u, id: String(u._id) })), { page, limit, total });

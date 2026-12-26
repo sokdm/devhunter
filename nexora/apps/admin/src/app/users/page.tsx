@@ -13,17 +13,31 @@ export default function AdminUsersPage() {
   return (
     <AdminShell>
       <h1 className="text-2xl font-extrabold">Users</h1>
-      <p className="mt-1 text-sm text-white/70">{total} total accounts. Suspend or restore accounts directly — every action is audited on the backend.</p>
+      <p className="mt-1 text-sm text-white/70">{total} total accounts. Suspend, restore or change a subscription tier directly — every action is audited on the backend.</p>
       {error && <p role="alert" className="mt-4 rounded-xl bg-red-950 px-4 py-3 text-sm text-red-200">{error}</p>}
       <div className="mt-6 overflow-x-auto rounded-2xl border border-white/10">
         <table className="w-full text-left text-sm">
-          <thead><tr className="border-b border-white/10 text-white/60"><th className="px-4 py-3">User</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Role</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">XP</th><th className="px-4 py-3">Verified</th><th className="px-4 py-3">Actions</th></tr></thead>
+          <thead><tr className="border-b border-white/10 text-white/60"><th className="px-4 py-3">User</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Role</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Plan</th><th className="px-4 py-3">XP</th><th className="px-4 py-3">Verified</th><th className="px-4 py-3">Actions</th></tr></thead>
           <tbody>{users.map((u) => (
             <tr key={u.id ?? u.username} className="border-b border-white/5">
               <td className="px-4 py-3"><span className="font-semibold">{u.displayName}</span> <span className="text-white/50">@{u.username}</span></td>
               <td className="px-4 py-3">{u.email}</td>
               <td className="px-4 py-3">{u.role}</td>
               <td className="px-4 py-3">{u.status}</td>
+              <td className="px-4 py-3">
+                <select
+                  aria-label={`Plan for ${u.username}`}
+                  value={u.plan ?? "free"}
+                  onChange={async (event) => {
+                    const plan = event.target.value;
+                    try { await adminGamificationApi.setUserPlan(u.id!, plan); setUsers((list) => list.map((item) => item.id === u.id ? { ...item, plan } : item)); }
+                    catch { setError("That plan could not be changed."); }
+                  }}
+                  className="rounded-lg border border-white/20 bg-transparent px-2 py-1 text-xs capitalize"
+                >
+                  {["free", "go", "pro", "plus"].map((plan) => <option key={plan} value={plan} className="text-ink-900">{plan}</option>)}
+                </select>
+              </td>
               <td className="px-4 py-3">{u.totalXp.toLocaleString()}</td>
               <td className="px-4 py-3">{u.emailVerified ? "Yes" : "No"}</td>
               <td className="px-4 py-3">
