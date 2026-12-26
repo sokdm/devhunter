@@ -5,14 +5,22 @@ import { Friendship } from "../models/Friendship.js";
 import { GroupMember } from "../models/Group.js";
 import { rankRows, weekKeyFor, monthKeyFor } from "@nexora/shared";
 
+/**
+ * Staff are not competitors. Administrators and super-admins never appear in a
+ * student leaderboard, even if their account has XP from testing — otherwise the
+ * rankings (and the prizes attached to them) would be wrong.
+ */
+const NOT_STAFF = { role: { $nin: ["admin", "super_admin"] } };
+
 interface RowInput { userId: string; username: string; displayName: string; avatar?: string | null; country?: string | null; score: number; lifetimeXp: number; streak: number }
 
 async function enrich(rows: { user: string; score: number }[]) {
   if (!rows.length) return [];
-  const users = await User.find({ _id: { $in: rows.map((r) => new Types.ObjectId(r.user)) } })
+  const users = await User.find({ _id: { $in: rows.map((r) => new Types.ObjectId(r.user)) }, ...NOT_STAFF })
     .select("username displayName avatarUrl country totalXp currentStreak privacy").lean();
   const byId = new Map(users.map((u) => [String(u._id), u]));
-  return rows.map((r) => {
+  // Rows belonging to staff simply drop out of the ranking.
+  return rows.filter((r) => byId.has(r.user)).map((r) => {
     const u: any = byId.get(r.user);
     return {
       userId: r.user, username: u?.username ?? "", displayName: u?.displayName ?? "",
@@ -39,7 +47,7 @@ async function aggregateScore(filter: Record<string, unknown>, groupBy: "user" |
 
 /** Lifetime XP leaderboard (all time). */
 export async function lifetimeLeaderboard(pageNum = 1, limit = 20) {
-  const users = await User.find({ status: "active", totalXp: { $gt: 0 } }).sort({ totalXp: -1 }).limit(500)
+  const users = await User.find({ status: "active", totalXp: { $gt: 0 }, ...NOT_STAFF }).sort({ totalXp: -1 }).limit(500)
     .select("username displayName avatarUrl country totalXp currentStreak privacy").lean();
   const ranked = rankRows(users.map((u: any) => ({ userId: String(u._id), username: u.username, displayName: u.displayName, avatar: u.avatarUrl ?? null, country: u.privacy?.showCountry === false ? null : (u.country ?? null), score: u.totalXp, lifetimeXp: u.totalXp, streak: u.currentStreak ?? 0 })));
   return page(ranked, pageNum, limit);
@@ -58,7 +66,7 @@ export async function monthlyLeaderboard(pageNum = 1, limit = 20) {
 }
 
 export async function countryLeaderboard(country: string, pageNum = 1, limit = 20) {
-  const users = await User.find({ status: "active", country, totalXp: { $gt: 0 } }).sort({ totalXp: -1 }).limit(500)
+  const users = await User.find({ status: "active", country, totalXp: { $gt: 0 }, ...NOT_STAFF }).sort({ totalXp: -1 }).limit(500)
     .select("username displayName avatarUrl totalXp currentStreak").lean();
   const ranked = rankRows(users.map((u: any) => ({ userId: String(u._id), username: u.username, displayName: u.displayName, avatar: u.avatarUrl ?? null, country, score: u.totalXp, lifetimeXp: u.totalXp, streak: u.currentStreak ?? 0 })));
   return page(ranked, pageNum, limit);
@@ -68,7 +76,7 @@ export async function friendsLeaderboard(meId: string, pageNum = 1, limit = 20) 
   const docs = await Friendship.find({ status: "accepted", $or: [{ userA: meId }, { userB: meId }] }).select("userA userB").lean();
   const ids = new Set<string>([meId]);
   for (const d of docs) { ids.add(String(d.userA)); ids.add(String(d.userB)); }
-  const users = await User.find({ _id: { $in: [...ids].map((id) => new Types.ObjectId(id)) }, status: "active" }).sort({ totalXp: -1 })
+  const users = await User.find({ _id: { $in: [...ids].map((id) => new Types.ObjectId(id)) }, status: "active", ...NOT_STAFF }).sort({ totalXp: -1 })
     .select("username displayName avatarUrl country totalXp currentStreak privacy").lean();
   const ranked = rankRows(users.map((u: any) => ({ userId: String(u._id), username: u.username, displayName: u.displayName, avatar: u.avatarUrl ?? null, country: u.privacy?.showCountry === false ? null : (u.country ?? null), score: u.totalXp, lifetimeXp: u.totalXp, streak: u.currentStreak ?? 0 })));
   return page(ranked, pageNum, limit);
@@ -76,7 +84,7 @@ export async function friendsLeaderboard(meId: string, pageNum = 1, limit = 20) 
 
 export async function groupLeaderboard(groupId: string, pageNum = 1, limit = 20) {
   const members = await GroupMember.find({ group: groupId, status: "joined" }).select("user").lean();
-  const users = await User.find({ _id: { $in: members.map((m) => m.user) }, status: "active" }).sort({ totalXp: -1 })
+  const users = await User.find({ _id: { $in: members.map((m) => m.user) }, status: "active", ...NOT_STAFF }).sort({ totalXp: -1 })
     .select("username displayName avatarUrl country totalXp currentStreak privacy").lean();
   const ranked = rankRows(users.map((u: any) => ({ userId: String(u._id), username: u.username, displayName: u.displayName, avatar: u.avatarUrl ?? null, country: u.privacy?.showCountry === false ? null : (u.country ?? null), score: u.totalXp, lifetimeXp: u.totalXp, streak: u.currentStreak ?? 0 })));
   return page(ranked, pageNum, limit);

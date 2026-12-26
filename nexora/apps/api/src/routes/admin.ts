@@ -119,6 +119,12 @@ adminRouter.get("/users", validateQuery(paginationSchema), async (req, res, next
         .lean(),
       User.countDocuments(filter),
     ]);
-    return sendPaginated(res, users.map((u) => ({ ...u, id: String(u._id) })), { page, limit, total });
+    // Accounts created before XP tracking existed have no totalXp field; the
+    // console needs stable numbers rather than undefined.
+    return sendPaginated(
+      res,
+      users.map((u) => ({ ...u, id: String(u._id), totalXp: u.totalXp ?? 0, currentStreak: u.currentStreak ?? 0 })),
+      { page, limit, total },
+    );
   } catch (e) { next(e); }
 });

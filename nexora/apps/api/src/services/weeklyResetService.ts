@@ -25,7 +25,8 @@ export async function finalizeWeek(weekKey: string, actorId?: string) {
     { $match: { weekKey } },
     { $group: { _id: "$user", score: { $sum: "$amount" } } },
   ]);
-  const users = await User.find({ _id: { $in: agg.map((a) => a._id) }, status: "active" })
+  // Staff never take a weekly placement or prize.
+  const users = await User.find({ _id: { $in: agg.map((a) => a._id) }, status: "active", role: { $nin: ["admin", "super_admin"] } })
     .select("username displayName totalXp currentStreak").lean();
   const byId = new Map(users.map((u) => [String(u._id), u]));
   const ranked = rankRows(agg.filter((a) => byId.has(String(a._id))).map((a) => ({

@@ -7,6 +7,16 @@ import { BadgeCheck, Ban, Search, ShieldCheck, Undo2 } from "lucide-react";
 
 const PLANS = ["free", "go", "pro", "plus"] as const;
 
+/**
+ * Accounts created before XP tracking shipped have no `totalXp` field at all,
+ * and a missing number used to crash the whole route ("This admin page could not
+ * load"). Every numeric field is read through this.
+ */
+function safeNumber(value: unknown): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+}
+
 type Filter = "all" | "verified" | "banned";
 
 /**
@@ -120,7 +130,7 @@ export default function AdminUsersPage() {
         <div>
           <h1 className="text-2xl font-extrabold text-white">Users</h1>
           <p className="mt-1 text-sm text-white/60">
-            {total.toLocaleString()} accounts · {stats.verified} verified on this page · {stats.banned} banned on this page.
+            {safeNumber(total).toLocaleString()} accounts · {stats.verified} verified on this page · {stats.banned} banned on this page.
             Verified students carry a green badge and are listed first in search and discovery.
           </p>
         </div>
@@ -182,8 +192,8 @@ export default function AdminUsersPage() {
                   <p className="truncate text-xs text-white/45">@{user.username}</p>
                 </div>
                 <span className="shrink-0 text-right">
-                  <span className="block text-sm font-semibold text-white">{user.totalXp.toLocaleString()} XP</span>
-                  <span className="block text-[11px] text-white/40">{user.currentStreak}d streak</span>
+                  <span className="block text-sm font-semibold text-white">{safeNumber(user.totalXp).toLocaleString()} XP</span>
+                  <span className="block text-[11px] text-white/40">{safeNumber(user.currentStreak)}d streak</span>
                 </span>
               </div>
               {banned && <p className="mt-2 text-[11px] text-red-300">Banned{user.banReason ? `: ${user.banReason}` : ""}</p>}
@@ -262,8 +272,8 @@ export default function AdminUsersPage() {
                     </div>
                   </td>
                   <td className="px-4 py-3">
-                    <p className="font-semibold text-white">{user.totalXp.toLocaleString()} XP</p>
-                    <p className="text-xs text-white/40">{user.currentStreak} day streak</p>
+                    <p className="font-semibold text-white">{safeNumber(user.totalXp).toLocaleString()} XP</p>
+                    <p className="text-xs text-white/40">{safeNumber(user.currentStreak)} day streak</p>
                   </td>
                   <td className="px-4 py-3">
                     <select

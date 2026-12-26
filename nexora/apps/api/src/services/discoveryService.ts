@@ -11,7 +11,13 @@ import { publicUser } from "./communityHelpers.js";
  * honoured per privacy flags. Never exposes email, phone or precise location.
  */
 export async function discoverStudents(me: { _id: Types.ObjectId }, opts: { query?: string; subject?: string; interest?: string; country?: string; level?: string; limit?: number }) {
-  const base: Record<string, any> = { status: "active", _id: { $ne: me._id }, "privacy.profileVisibility": { $ne: "private" } };
+  // Search is for students: staff accounts never appear in it.
+  const base: Record<string, any> = {
+    status: "active",
+    _id: { $ne: me._id },
+    role: { $nin: ["admin", "super_admin"] },
+    "privacy.profileVisibility": { $ne: "private" },
+  };
   const friendIds = (await Friendship.find({ status: "accepted", $or: [{ userA: me._id }, { userB: me._id }] }).select("userA userB").lean())
     .flatMap((f) => [String(f.userA), String(f.userB)]).filter((id) => id !== String(me._id)).map((id) => new Types.ObjectId(id));
   base.$and = [{ $or: [{ "privacy.profileVisibility": { $nin: ["friends", "private"] } }, { _id: { $in: friendIds } }] }];

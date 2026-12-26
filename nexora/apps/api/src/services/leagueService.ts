@@ -18,7 +18,8 @@ export async function myLeague(userId: string) {
 export async function leagueStandings(league: string, pageNum = 1, limit = 20) {
   const members = await LeagueMembership.find({ league }).select("user").limit(500).lean();
   const { User } = await import("../models/User.js");
-  const users = await User.find({ _id: { $in: members.map((m) => m.user) }, status: "active" }).sort({ totalXp: -1 })
+  // Staff are excluded from league tables as well as global leaderboards.
+  const users = await User.find({ _id: { $in: members.map((m) => m.user) }, status: "active", role: { $nin: ["admin", "super_admin"] } }).sort({ totalXp: -1 })
     .select("username displayName avatarUrl totalXp currentStreak").lean();
   const rows = users.map((u: any) => ({ userId: String(u._id), username: u.username, displayName: u.displayName, avatar: u.avatarUrl ?? null, xp: u.totalXp, streak: u.currentStreak ?? 0 }));
   const safeLimit = Math.min(Math.max(limit || 20, 1), 100);
