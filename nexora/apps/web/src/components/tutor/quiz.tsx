@@ -113,9 +113,14 @@ export function QuizBlock({ block, lessonId, onSubmit, onGraded }: QuizBlockProp
             </p>
           </div>
         </div>
-        <span className="rounded-full bg-white/80 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-brand-700 ring-1 ring-brand-200 dark:bg-ink-900 dark:text-brand-200 dark:ring-brand-800">
-          {quiz.mode === "practice" ? "Practice" : "Test"}
-        </span>
+        <div className="flex items-center gap-1.5">
+          <span className="rounded-full bg-white/80 px-2.5 py-1 text-[10px] font-bold text-ink-700 ring-1 ring-mist-200 dark:bg-ink-900 dark:text-mist-200 dark:ring-ink-700">
+            {answeredCount}/{quiz.questions.length} answered
+          </span>
+          <span className="rounded-full bg-white/80 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-brand-700 ring-1 ring-brand-200 dark:bg-ink-900 dark:text-brand-200 dark:ring-brand-800">
+            {quiz.mode === "practice" ? "Practice" : "Test"}
+          </span>
+        </div>
       </div>
 
       <div className="mt-3">
@@ -336,7 +341,7 @@ export function QuizBlock({ block, lessonId, onSubmit, onGraded }: QuizBlockProp
             disabled={submitting}
             className="inline-flex items-center gap-1.5 rounded-full bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-500 disabled:opacity-60"
           >
-            <Send size={14} aria-hidden /> {submitting ? "Marking…" : "Submit answers"}
+            <Send size={14} aria-hidden /> {submitting ? "Marking…" : "Check my answers"}
           </button>
         </div>
       )}

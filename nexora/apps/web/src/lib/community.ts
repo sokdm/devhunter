@@ -35,7 +35,18 @@ const req = {
   del: <T>(p: string) => api.get<T>(p), // placeholder replaced below
 };
 
+export interface CommunityOverview {
+  onlineNow: number;
+  members: number;
+  channels: number;
+  messagesToday: number;
+  newMembersToday: number;
+  generatedAt: string;
+  announcements: { id: string; content: string; createdAt: string; channelId: string | null; channelName: string | null; pinned: boolean }[];
+}
+
 export const communityApi = {
+  overview: () => req.get<CommunityOverview>("/community/overview"),
   channels: () => req.get<Channel[]>("/community/channels"),
   createChannel: (body: { name: string; description?: string; category?: string; rules?: string }) => req.post<Channel>("/community/channels", body),
   updateChannel: (id: string, body: Record<string, unknown>) => req.patch<Channel>(`/community/channels/${id}`, body),

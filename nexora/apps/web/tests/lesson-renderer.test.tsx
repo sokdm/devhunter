@@ -6,6 +6,7 @@ import { LessonView } from "@/components/tutor/LessonRenderer";
 import { SimulationBlock, pendulumPeriod, projectileSummary, quadraticPoints } from "@/components/tutor/simulation";
 import {
   accordionBlock,
+  classificationBlocks,
   diagramBlock,
   flashcardsBlock,
   imageBlock,
@@ -23,6 +24,22 @@ import {
 vi.mock("next/dynamic", () => ({ default: () => function DynamicStub() { return null; } }));
 
 describe("lesson block renderer", () => {
+  it("renders colour-coded classification badges, numbered parts and a stepper", async () => {
+    render(<LessonView lesson={makeLesson(classificationBlocks, "Threat modelling")} />);
+    expect(screen.getByText("STRIDE categories")).toBeInTheDocument();
+    expect(screen.getByText("Spoofing")).toBeInTheDocument();
+    expect(screen.getByText("Pretending to be another user")).toBeInTheDocument();
+    // Component list keeps its numbering.
+    expect(screen.getByText("Crawler")).toBeInTheDocument();
+    expect(screen.getByText("Ranker")).toBeInTheDocument();
+    expect(screen.getByText("Fetches pages")).toBeInTheDocument();
+    // Stepper starts on step 1 and advances.
+    expect(screen.getByText("Step 1 / 4")).toBeInTheDocument();
+    expect(screen.getByText("Air and fuel enter the cylinder.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: /2\. Compression/ }));
+    expect(screen.getByText("The piston squeezes the mixture.")).toBeInTheDocument();
+  });
+
   it("renders colour-coded cards with semantic tones", () => {
     const { container } = render(<LessonView lesson={makeLesson(textBlocks)} />);
     expect(screen.getByRole("heading", { name: "Cell structure" })).toBeInTheDocument();
@@ -146,7 +163,7 @@ describe("lesson block renderer", () => {
     const onSubmit = vi.fn().mockResolvedValue({ attemptId: "a1", attempt: 1, grade, xpAwarded: 10, bestScore: 100, completed: true });
     render(<LessonView lesson={makeLesson([quiz])} lessonId="lesson-1" quizSubmitOverride={onSubmit} />);
     await user.click(screen.getByRole("button", { name: /Mitochondria/ }));
-    await user.click(screen.getByRole("button", { name: /Submit answers/ }));
+    await user.click(screen.getByRole("button", { name: /Check my answers/ }));
     expect(onSubmit).toHaveBeenCalledWith({ q0: 1 });
     expect(await screen.findByText(/Knowledge check passed/)).toBeInTheDocument();
     expect(screen.getByText(/1 of 1 correct/)).toBeInTheDocument();

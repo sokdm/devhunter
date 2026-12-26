@@ -6,6 +6,7 @@ import { Mute } from "../models/Moderation.js";
 import type { IUser } from "../models/User.js";
 import { isSpammyRecent, slugify } from "@nexora/shared";
 import { notify } from "./notificationService.js";
+import { answerMention, mentionsAi } from "./communityAi.js";
 import { publicUser, findBlockedPair, assertCanChat, screenOrThrow, rateLimitChat, canModerate, resolveUserByUsernameOrId } from "./communityHelpers.js";
 
 export type Scope = { type: "channel" | "group"; id: string };
@@ -161,6 +162,9 @@ export async function sendMessage(me: IUser, scope: Scope, data: { content: stri
   });
   const populated = await loadAndPopulate(doc._id);
   void notifyMentionsAndReplies(scope, doc, me);
+  if (kind === "text" && mentionsAi(content)) {
+    void answerMention(scope, content, me.displayName ?? me.username ?? "A student");
+  }
   return serializeMessage(populated);
 }
 

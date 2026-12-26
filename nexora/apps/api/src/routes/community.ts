@@ -7,9 +7,18 @@ import { channelCreateSchema, channelUpdateSchema, messageCreateSchema, pollCrea
 import { z } from "zod";
 import * as chat from "../services/chatService.js";
 import { loadMe } from "../services/communityHelpers.js";
+import { communityOverview, markOnline } from "../services/communityOverview.js";
 
 const router = Router();
 router.use(requireAuth);
+
+/** Public community dashboard: who is online, how big we are, latest announcements. */
+router.get("/overview", async (req: Request, res, next) => {
+  try {
+    await markOnline(req.user!.id);
+    send(res, await communityOverview());
+  } catch (e) { next(e); }
+});
 
 router.get("/channels", async (_req: Request, res, next) => {
   try { send(res, await chat.listChannels()); } catch (e) { next(e); }

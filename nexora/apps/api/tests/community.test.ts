@@ -71,6 +71,14 @@ describe("validation schemas", () => {
   it("accepts text and resource messages, rejects empty content", () => {
     expect(messageCreateSchema.parse({ content: "Hello", kind: "text" }).content).toBe("Hello");
     expect(messageCreateSchema.safeParse({ content: "" }).success).toBe(false);
+    // Media messages: an attachment is required, and text may be empty.
+    const image = messageCreateSchema.safeParse({ kind: "image", resource: { name: "Diagram", url: "https://example.com/a.png", kind: "image" } });
+    expect(image.success).toBe(true);
+    expect(messageCreateSchema.safeParse({ kind: "voice" }).success).toBe(false);
+    expect(messageCreateSchema.safeParse({ content: "hi", kind: "text", resource: { name: "x", url: "https://example.com", kind: "link" } }).success).toBe(false);
+    // A sticker is just a short text payload with its own kind.
+    expect(messageCreateSchema.safeParse({ content: "🎓", kind: "sticker" }).success).toBe(true);
+    expect(messageCreateSchema.safeParse({ kind: "sticker" }).success).toBe(false);
   });
   it("requires 2–6 poll options", () => {
     expect(pollCreateSchema.safeParse({ question: "Best subject?", options: ["Maths"] }).success).toBe(false);

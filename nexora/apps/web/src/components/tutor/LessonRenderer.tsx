@@ -1,12 +1,15 @@
 "use client";
 
-import { Component, type ErrorInfo, type ReactNode } from "react";
+import { Component, useState, type ErrorInfo, type ReactNode } from "react";
 import dynamic from "next/dynamic";
-import { AlertCircle, Bookmark, BookmarkCheck, Clock, GraduationCap, Sparkles } from "lucide-react";
+import { AlertCircle, Bookmark, BookmarkCheck, Check, Clock, Copy, GraduationCap, Sparkles } from "lucide-react";
 import type { ClientBlock, ClientLesson, QuizGrade } from "@nexora/shared";
 import { tutorApi, type QuizSubmissionResponse } from "@/lib/tutor";
 import {
   AccordionBlock,
+  BadgeListBlock,
+  ComponentListBlock,
+  StepperBlock,
   ComparisonBlock,
   DefinitionBlock,
   ExampleBlock,
@@ -99,6 +102,26 @@ export interface LessonViewProps {
   showHeader?: boolean;
 }
 
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          setCopied(true);
+          window.setTimeout(() => setCopied(false), 1600);
+        } catch { /* clipboard unavailable — nothing to show */ }
+      }}
+      aria-label="Copy this lesson as text"
+      className="inline-flex items-center gap-1.5 rounded-full border border-mist-200 px-2.5 py-1 text-[11px] font-semibold text-ink-700 transition hover:bg-mist-50 dark:border-ink-700 dark:text-mist-200 dark:hover:bg-ink-800"
+    >
+      {copied ? <Check size={12} aria-hidden /> : <Copy size={12} aria-hidden />} {copied ? "Copied" : "Copy"}
+    </button>
+  );
+}
+
 /** Renders a validated lesson document. Unknown or failed blocks degrade safely. */
 export function LessonView({ lesson, lessonId, onFollowUp, onQuizGraded, onBookmark, bookmarked, quizSubmitOverride, showHeader = true }: LessonViewProps) {
   const hasQuiz = lesson.blocks.some((block) => block.type === "quiz");
@@ -116,6 +139,8 @@ export function LessonView({ lesson, lessonId, onFollowUp, onQuizGraded, onBookm
               </span>
             </div>
           </div>
+          <div className="flex items-center gap-1.5">
+            <CopyButton text={lesson.plainText ?? lesson.blocks.map((b) => ("text" in b ? b.text : "")).join("\n\n")} />
           {onBookmark && (
             <button
               type="button"
@@ -130,6 +155,7 @@ export function LessonView({ lesson, lessonId, onFollowUp, onQuizGraded, onBookm
               {bookmarked ? <BookmarkCheck size={12} aria-hidden /> : <Bookmark size={12} aria-hidden />} {bookmarked ? "Saved" : "Save"}
             </button>
           )}
+          </div>
         </header>
       )}
 
@@ -162,6 +188,9 @@ export function LessonView({ lesson, lessonId, onFollowUp, onQuizGraded, onBookm
           {block.type === "interactive_diagram" ? <InteractiveDiagram block={block} interaction={{ index }} /> : null}
           {block.type === "chart" ? <ChartBlock block={block} /> : null}
           {block.type === "simulation" ? <SimulationBlock block={block} /> : null}
+          {block.type === "badge_list" ? <BadgeListBlock block={block} /> : null}
+          {block.type === "component_list" ? <ComponentListBlock block={block} /> : null}
+          {block.type === "stepper" ? <StepperBlock block={block} interaction={{ index }} /> : null}
           {block.type === "flashcards" ? <FlashcardsBlock block={block} /> : null}
           {block.type === "quiz" ? (
             <QuizBlock

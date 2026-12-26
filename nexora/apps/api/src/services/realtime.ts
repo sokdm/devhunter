@@ -13,6 +13,12 @@ type SocketData = { userId: Types.ObjectId; username: string; displayName: strin
 
 const userSockets = new Map<string, Set<string>>();
 
+/** Set once the socket server exists so services can push live updates. */
+let ioRef: SocketServer | null = null;
+export function getIo() {
+  return ioRef;
+}
+
 export function onlineUsers() {
   return [...userSockets.keys()];
 }
@@ -28,6 +34,7 @@ export function notifyUser(io: SocketServer, userId: string, payload: { type: st
 }
 
 export function registerRealtime(io: SocketServer) {
+  ioRef = io;
   io.use(async (socket, next) => {
     try {
       const headers = socket.handshake.headers as any;

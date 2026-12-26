@@ -55,7 +55,7 @@ describe("quiz engine", () => {
     render(<QuizBlock block={quiz} lessonId="l1" onSubmit={onSubmit} />);
     await user.click(screen.getByRole("button", { name: /Mitochondria/ }));
     await user.click(screen.getByRole("button", { name: /True/ }));
-    await user.click(screen.getByRole("button", { name: /Submit answers/ }));
+    await user.click(screen.getByRole("button", { name: /Check my answers/ }));
     expect(onSubmit).toHaveBeenCalledWith({ q0: 1, q1: true });
     expect(await screen.findByText(/Keep going/)).toBeInTheDocument();
     expect(screen.getByText("Mitochondria release energy.")).toBeInTheDocument();
@@ -88,7 +88,7 @@ describe("quiz engine", () => {
     await user.selectOptions(screen.getByLabelText("Match Nucleus"), "Control centre");
     await user.click(screen.getByRole("button", { name: /Move C up/ }));
     await user.type(screen.getByLabelText("Explain"), "Cells release energy");
-    await user.click(screen.getByRole("button", { name: /Submit answers/ }));
+    await user.click(screen.getByRole("button", { name: /Check my answers/ }));
     const answers = onSubmit.mock.calls[0][0] as Record<string, unknown>;
     expect(answers.m1).toEqual({ Nucleus: "Control centre" });
     expect(answers.o1).toEqual(["A", "C", "B"]);
@@ -112,7 +112,7 @@ describe("quiz engine", () => {
     });
     render(<QuizBlock block={quiz} lessonId="l1" onSubmit={onSubmit} />);
     await user.click(screen.getByRole("button", { name: /Wrong/ }));
-    await user.click(screen.getByRole("button", { name: /Submit answers/ }));
+    await user.click(screen.getByRole("button", { name: /Check my answers/ }));
     expect(await screen.findByText(/Keep going/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Try again/ }));
     expect(screen.queryByText(/Keep going/)).not.toBeInTheDocument();
@@ -130,14 +130,14 @@ describe("quiz engine", () => {
     render(<QuizBlock block={makeQuiz({ questions: [{ id: "q0", type: "multiple_choice", prompt: "Pick", options: ["A", "B"], hints: ["Look closer"] }] })} lessonId="l1" onSubmit={onSubmit} />);
     await user.click(screen.getByRole("button", { name: /Hint/ }));
     expect(screen.getByText("Look closer")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /Submit answers/ }));
+    await user.click(screen.getByRole("button", { name: /Check my answers/ }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Daily quiz limit reached");
   });
 
   it("prevents grading without a lesson id or submit handler", async () => {
     const user = userEvent.setup();
     render(<QuizBlock block={makeQuiz({ questions: [{ id: "q0", type: "multiple_choice", prompt: "Pick", options: ["A", "B"] }] })} />);
-    await user.click(screen.getByRole("button", { name: /Submit answers/ }));
+    await user.click(screen.getByRole("button", { name: /Check my answers/ }));
     expect(await screen.findByRole("alert")).toHaveTextContent("could not be submitted");
   });
 });

@@ -3,27 +3,41 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/layout";
 import { Badge, Button, Card, EmptyState } from "@/components/ui";
-import { communityApi, type Channel, type GroupData } from "@/lib/community";
-import { Hash, Users, UserPlus, Compass, MessagesSquare } from "lucide-react";
+import { communityApi, type Channel, type CommunityOverview, type GroupData } from "@/lib/community";
+import { BadgeCheck, Hash, Users, UserPlus, Compass, MessagesSquare, Megaphone, Dot } from "lucide-react";
 
 export default function CommunityHub() {
   const [channels, setChannels] = useState<Channel[]>([]);
   const [myGroups, setMyGroups] = useState<{ group: GroupData; role: string }[]>([]);
   const [friendsCount, setFriendsCount] = useState(0);
+  const [overview, setOverview] = useState<CommunityOverview | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
     communityApi.channels().then(setChannels).catch(() => setError("Sign in to view the community."));
     communityApi.myGroups().then(setMyGroups).catch(() => {});
     communityApi.friends().then((f) => setFriendsCount(f.length)).catch(() => {});
+    const loadOverview = () => communityApi.overview().then(setOverview).catch(() => {});
+    void loadOverview();
+    const timer = window.setInterval(loadOverview, 60_000);
+    return () => window.clearInterval(timer);
   }, []);
 
   return (
     <AppShell>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold">World Community</h1>
-          <p className="mt-1 text-sm text-ink-700/75 dark:text-mist-200">Public channels, study groups and friends. Everything here is moderated — and there are no private direct messages.</p>
+          <h1 className="flex flex-wrap items-center gap-2 text-2xl font-extrabold">
+            World Community
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:ring-emerald-900">
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-70" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+              </span>
+              {overview ? `${overview.onlineNow} online now` : "live"}
+            </span>
+          </h1>
+          <p className="mt-1 text-sm text-ink-700/75 dark:text-mist-200">Every Nexora student is already a member. Public channels, announcements from the team, study groups and friends — moderated, with no private direct messages.</p>
         </div>
         <div className="flex gap-2">
           <Button href="/friends" variant="secondary"><UserPlus size={16} /> Friends ({friendsCount})</Button>
@@ -31,6 +45,40 @@ export default function CommunityHub() {
         </div>
       </div>
       {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-200">{error}</p>}
+
+      <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {[
+          { label: "Online now", value: overview?.onlineNow, tone: "text-emerald-600 dark:text-emerald-400" },
+          { label: "Members", value: overview?.members },
+          { label: "Channels", value: overview?.channels },
+          { label: "Messages today", value: overview?.messagesToday },
+        ].map((stat) => (
+          <div key={stat.label} className="rounded-2xl border border-mist-200 bg-white/85 px-4 py-3 dark:border-ink-700 dark:bg-ink-900/70">
+            <p className="text-[11px] font-bold uppercase tracking-wide text-ink-700/55 dark:text-mist-200/70">{stat.label}</p>
+            <p className={`text-2xl font-extrabold ${stat.tone ?? ""}`}>{stat.value ?? "—"}</p>
+          </div>
+        ))}
+      </div>
+
+      {overview && overview.announcements.length > 0 && (
+        <section className="mt-5 rounded-2xl border border-brand-200 bg-brand-50/70 p-4 dark:border-brand-900 dark:bg-brand-950/40" aria-label="Announcements from Nexora AI">
+          <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-brand-700 dark:text-brand-300">
+            <Megaphone size={13} aria-hidden /> Announcements · Nexora AI
+            <BadgeCheck size={13} className="text-sky-500" aria-label="Verified official account" />
+          </p>
+          <ul className="mt-2 space-y-2">
+            {overview.announcements.map((item) => (
+              <li key={item.id} className="rounded-xl bg-white/80 px-3 py-2 text-sm text-ink-900 dark:bg-ink-900/70 dark:text-mist-100">
+                <p className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-ink-700/50 dark:text-mist-200/60">
+                  {item.pinned && <Dot size={14} aria-hidden />}
+                  {item.channelName ? `#${item.channelName}` : "Community"} · {new Date(item.createdAt).toLocaleDateString()}
+                </p>
+                <p className="mt-0.5 line-clamp-3 whitespace-pre-wrap">{item.content}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <h2 className="flex items-center gap-2 font-bold"><MessagesSquare size={18} /> World chat channels</h2>

@@ -120,3 +120,34 @@ export function makeQuiz(overrides: Partial<ClientQuizBlock["publicQuiz"]> = {})
     },
   };
 }
+
+export const classificationBlocks: ClientBlock[] = [
+  { type: "heading", text: "Threat modelling", level: 2 },
+  {
+    type: "badge_list",
+    title: "STRIDE categories",
+    badges: [
+      { label: "Spoofing", detail: "Pretending to be another user", tone: "warning" },
+      { label: "Tampering", detail: "Changing data in transit", tone: "advanced" },
+    ],
+  },
+  {
+    type: "component_list",
+    title: "How a search engine answers",
+    items: [
+      { name: "Crawler", detail: "Fetches pages", tone: "info" },
+      { name: "Index", detail: "Stores the words", tone: "success" },
+      { name: "Ranker", detail: "Orders the results", tone: "tip" },
+    ],
+  },
+  {
+    type: "stepper",
+    title: "One engine cycle",
+    steps: [
+      { title: "Intake", detail: "Air and fuel enter the cylinder." },
+      { title: "Compression", detail: "The piston squeezes the mixture." },
+      { title: "Power", detail: "The spark ignites it." },
+      { title: "Exhaust", detail: "Burnt gases leave." },
+    ],
+  },
+];
