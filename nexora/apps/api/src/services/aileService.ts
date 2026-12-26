@@ -15,6 +15,7 @@ import {
   type QuizGrade,
   type StoredLesson,
 } from "@nexora/shared";
+import { Types } from "mongoose";
 import env from "../config/env.js";
 import { TutorConversation, TutorMessage } from "../models/Tutor.js";
 import { TutorAttachment, TutorDailyCounter, TutorLesson, TutorLessonAttempt } from "../models/LearningEngine.js";
@@ -200,7 +201,10 @@ interface OpenRouterMessage {
 
 async function buildAttachmentContext(userId: string, attachmentIds?: string[]) {
   if (!attachmentIds?.length) return { text: "", imageUrls: [] as string[], names: [] as string[] };
-  const items = await TutorAttachment.find({ _id: { $in: attachmentIds.slice(0, 3) }, user: userId }).lean();
+  // Ignore malformed ids rather than turning a valid lesson request into a 404.
+  const ids = attachmentIds.filter((id) => Types.ObjectId.isValid(id)).slice(0, 3);
+  if (!ids.length) return { text: "", imageUrls: [] as string[], names: [] as string[] };
+  const items = await TutorAttachment.find({ _id: { $in: ids }, user: userId }).lean();
   const texts: string[] = [];
   const imageUrls: string[] = [];
   for (const item of items) {
