@@ -3,7 +3,7 @@
 import { Component, useState, type ErrorInfo, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { AlertCircle, Bookmark, BookmarkCheck, Check, CheckCheck, Clock, Copy, GraduationCap, ListChecks, Sparkles, X } from "lucide-react";
-import type { ClientBlock, ClientLesson, QuizGrade } from "@nexora/shared";
+import { actionChipsFor, type ClientBlock, type ClientLesson, type QuizGrade } from "@nexora/shared";
 import { tutorApi, type QuizSubmissionResponse } from "@/lib/tutor";
 import {
   AccordionBlock,
@@ -214,31 +214,26 @@ export function LessonView({ lesson, lessonId, onFollowUp, onQuizGraded, onBookm
         </BlockBoundary>
       ))}
 
-      {(lesson.followUps.length > 0 || (hasQuiz === false && onFollowUp)) && (
+      {onFollowUp && (
         <div className="rounded-2xl border border-mist-200 bg-mist-50/60 p-3.5 dark:border-ink-700 dark:bg-ink-900/60">
           <p className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-ink-700/60 dark:text-mist-200/70">
             <GraduationCap size={13} aria-hidden /> Continue learning
           </p>
           <div className="flex flex-wrap gap-1.5">
-            {lesson.followUps.map((followUp) => (
+            {actionChipsFor(lesson.followUps).map((chip) => (
               <button
-                key={followUp}
+                key={chip.id}
                 type="button"
-                onClick={() => onFollowUp?.(followUp)}
-                className="rounded-full border border-brand-200 bg-white px-3 py-1.5 text-xs font-semibold text-brand-700 transition hover:bg-brand-50 dark:border-brand-800 dark:bg-ink-900 dark:text-brand-200 dark:hover:bg-brand-950/40"
+                onClick={() => onFollowUp(chip.prompt)}
+                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                  chip.id === "test"
+                    ? "bg-brand-600 text-white hover:bg-brand-500"
+                    : "border border-brand-200 bg-white text-brand-700 hover:bg-brand-50 dark:border-brand-800 dark:bg-ink-900 dark:text-brand-200 dark:hover:bg-brand-950/40"
+                }`}
               >
-                {followUp}
+                {chip.label}
               </button>
             ))}
-            {!hasQuiz && onFollowUp && (
-              <button
-                type="button"
-                onClick={() => onFollowUp("Test my knowledge with a quiz on this lesson")}
-                className="rounded-full bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-500"
-              >
-                Test my knowledge
-              </button>
-            )}
           </div>
         </div>
       )}

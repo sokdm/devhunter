@@ -1187,3 +1187,38 @@ export function countVisualBlocks(blocks: readonly AileBlock[]): number {
     ["image", "diagram", "chart", "interactive_diagram", "simulation", "quiz", "flashcards", "comparison", "tabs", "accordion", "formula", "steps"].includes(block.type),
   ).length;
 }
+
+/* -------------------------------------------------------- follow-up actions */
+
+/**
+ * The six actions a student can always take after a lesson. They are fixed on
+ * the client so a chat is never a dead end, and each maps to a prompt the
+ * tutor already knows how to answer. Model-authored follow-ups are offered in
+ * addition, never instead.
+ */
+export const AILE_ACTION_CHIPS = [
+  { id: "simpler", label: "Explain more simply", prompt: "Explain that more simply, as if I am new to this topic." },
+  { id: "example", label: "Another example", prompt: "Give me another worked example of the same idea, with steps." },
+  { id: "visual", label: "Show visually", prompt: "Show this visually with a diagram or a chart and explain what it shows." },
+  { id: "test", label: "Test me", prompt: "Test me with a short quiz on what we just covered." },
+  { id: "summary", label: "Summarise", prompt: "Summarise the key points of this lesson as five bullets." },
+  { id: "next", label: "Next topic", prompt: "What should I learn next after this, and why?" },
+] as const;
+
+export type AileActionChip = { id: string; label: string; prompt: string };
+
+/**
+ * Combines the fixed actions with whatever follow-ups the tutor wrote, dropping
+ * duplicates so a lesson never shows the same chip twice.
+ */
+export function actionChipsFor(followUps: readonly string[] = []): AileActionChip[] {
+  const chips: AileActionChip[] = AILE_ACTION_CHIPS.map((chip) => ({ ...chip }));
+  const seen = new Set(chips.map((chip) => chip.label.toLowerCase()));
+  for (const followUp of followUps) {
+    const label = String(followUp ?? "").trim();
+    if (!label || seen.has(label.toLowerCase())) continue;
+    seen.add(label.toLowerCase());
+    chips.push({ id: `follow-up:${label.toLowerCase().slice(0, 40)}`, label: label.length > 60 ? `${label.slice(0, 57)}…` : label, prompt: label });
+  }
+  return chips;
+}
