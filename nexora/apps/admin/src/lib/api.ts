@@ -22,6 +22,41 @@ export function describeApiFailure(status: number, message?: string): string {
   return message ?? `Request failed (${status})`;
 }
 
+export interface Page<T> {
+  data: T[];
+  meta: { page: number; limit: number; total: number; totalPages: number };
+}
+
+/**
+ * Paginated endpoints answer `{ data, meta }`. `request` deliberately returns
+ * only `data`, so list screens must use this helper — otherwise every table
+ * renders "0 accounts" because it is reading `.data` off an array.
+ */
+async function requestPage<T>(path: string, init?: RequestInit): Promise<Page<T>> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, { credentials: "include", headers: { "Content-Type": "application/json" }, ...init });
+  } catch {
+    throw new Error("The admin console could not reach its own server. Check the service status and reload the page.");
+  }
+  const json = (await res.json().catch(() => ({}))) as {
+    success?: boolean; data?: T[]; meta?: Partial<Page<T>["meta"]>; error?: { message?: string };
+  };
+  if (!res.ok || json.success === false) throw new Error(describeApiFailure(res.status, json.error?.message));
+  const data = Array.isArray(json.data) ? json.data : [];
+  const total = Number(json.meta?.total ?? data.length) || 0;
+  const limit = Number(json.meta?.limit ?? data.length ?? 20) || 20;
+  return {
+    data,
+    meta: {
+      page: Number(json.meta?.page ?? 1) || 1,
+      limit,
+      total,
+      totalPages: Number(json.meta?.totalPages ?? Math.max(1, Math.ceil(total / limit))) || 1,
+    },
+  };
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
@@ -47,7 +82,7 @@ export const adminApi = {
     if (filters.q) params.set("q", filters.q);
     if (filters.status) params.set("status", filters.status);
     if (filters.verified) params.set("verified", filters.verified);
-    return request<{ data: AdminUser[]; meta: { page: number; limit: number; total: number; totalPages: number } }>(`/admin/users?${params.toString()}`);
+    return requestPage<AdminUser>(`/admin/users?${params.toString()}`);
   },
   verifyUser: (id: string, verified: boolean) => request<{ ok: boolean; verified: boolean; verifiedAt: string | null }>(`/admin/users/${id}/verify`, { method: "PATCH", body: JSON.stringify({ verified }) }),
   banUser: (id: string, banned: boolean, reason?: string) =>
@@ -80,16 +115,16 @@ export const adminPlansApi = {
 };
 
 export const adminLearningApi = {
-  subjects: () => request<{ data: { id: string; name: string; category: string; description?: string }[] }>("/subjects?page=1&limit=100"),
+  subjects: () => requestPage<{ id: string; name: string; category: string; description?: string }>("/subjects?page=1&limit=100"),
   createSubject: (body: unknown) => request("/subjects", { method: "POST", body: JSON.stringify(body) }),
   reviewQueue: () => request<{ id: string; type: string; subject: string; topic: string; difficulty: string; stem: string; options: string[]; correctAnswer: string | string[]; explanation?: string }[]>("/quizzes/questions/review"),
   reviewQuestion: (id: string, decision: "publish" | "reject") => request(`/quizzes/questions/${id}/review`, { method: "PATCH", body: JSON.stringify({ decision }) }),
-  quizzes: () => request<{ data: { id: string; title: string; subject: string; status: string; type: string }[] }>("/quizzes?page=1&limit=50"),
+  quizzes: () => requestPage<{ id: string; title: string; subject: string; status: string; type: string }>("/quizzes?page=1&limit=50"),
   createQuestion: (body: unknown) => request("/quizzes/questions", { method: "POST", body: JSON.stringify(body) }),
   createQuiz: (body: unknown) => request<{ id: string; title: string; status: string }>("/quizzes", { method: "POST", body: JSON.stringify(body) }),
   publishQuiz: (id: string) => request(`/quizzes/${id}/publish`, { method: "PATCH", body: "{}" }),
   quizDetail: (id: string) => request<{ id: string; title: string; subject: string; questionIds: string[] }>(`/quizzes/${id}`),
-  exams: () => request<{ data: { id: string; title: string; category: string; subject: string; status: string; opensAt: string }[] }>("/exams?page=1&limit=50"),
+  exams: () => requestPage<{ id: string; title: string; category: string; subject: string; status: string; opensAt: string }>("/exams?page=1&limit=50"),
   createExam: (body: unknown) => request("/exams", { method: "POST", body: JSON.stringify(body) }),
 };
 
