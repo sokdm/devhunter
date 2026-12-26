@@ -162,7 +162,7 @@ export default function GroupDetailPage() {
                       <span className="min-w-0 flex-1">
                         <Link href={`/students/${member.user.id}`} className="flex items-center gap-1 truncate text-sm font-semibold hover:underline">
                           {member.user.displayName}
-                          {member.user.verified && <BadgeCheck size={13} className="text-emerald-500" aria-label="Verified by Nexora" />}
+                          {member.user.verified && <BadgeCheck size={15} className="text-emerald-500" aria-label="Verified by Nexora" />}
                         </Link>
                         <span className="block truncate text-[11px] text-ink-700/60 dark:text-mist-200">@{member.user.username} · Lv {member.user.level}</span>
                       </span>

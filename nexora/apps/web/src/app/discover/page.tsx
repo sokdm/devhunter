@@ -47,7 +47,7 @@ export default function DiscoverPage() {
                   <span className="min-w-0 flex-1">
                     <Link href={`/students/${s.id}`} className="flex items-center gap-1.5 truncate font-semibold hover:underline">
                       {s.displayName}
-                      {s.verified && <BadgeCheck size={15} className="shrink-0 text-emerald-500" aria-label="Verified student" />}
+                      {s.verified && <BadgeCheck size={18} className="shrink-0 text-emerald-500" aria-label="Verified student" />}
                     </Link>
                     <span className="text-xs text-ink-700/60 dark:text-mist-200">@{s.username} · Level {s.level} · {s.xp} XP · streak {s.streak}{s.country ? ` · ${s.country}` : ""}</span>
                     {(s.interests ?? []).length > 0 && <span className="mt-1 flex flex-wrap gap-1">{s.interests.map((i: string) => <Badge key={i} tone="neutral">{i}</Badge>)}</span>}

@@ -9,7 +9,8 @@ export async function getDashboard(userId: string): Promise<DashboardData> {
   if (!user) throw new Error("User not found");
   const level = levelForXp(user.totalXp ?? 0);
   const next = levelForXp(Number.MAX_SAFE_INTEGER);
-  const higher = await User.countDocuments({ totalXp: { $gt: user.totalXp ?? 0 } });
+  // Rank among students only: staff accounts are not competitors.
+  const higher = await User.countDocuments({ totalXp: { $gt: user.totalXp ?? 0 }, role: { $nin: ["admin", "super_admin"] } });
   const rank = higher === 0 && (user.totalXp ?? 0) === 0 ? null : higher + 1;
 
   const courses = await Course.find({ isPublished: true }).sort({ createdAt: -1 }).limit(4).lean();

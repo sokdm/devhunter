@@ -25,7 +25,7 @@ export default function SocialProfilePage() {
           <div className="min-w-0 flex-1">
             <h1 className="flex items-center gap-1.5 text-2xl font-extrabold">
               {u.displayName}
-              {u.verified && <BadgeCheck size={20} className="text-emerald-500" aria-label="Verified by Nexora" />}
+              {u.verified && <BadgeCheck size={28} className="text-emerald-500" aria-label="Verified by Nexora" />}
             </h1>
             <p className="text-sm text-ink-700/70 dark:text-mist-200">@{u.username}{u.country ? <> · <span className="inline-flex items-center gap-1"><MapPin size={13} /> {u.country}</span></> : null}{u.academicLevel ? ` · ${u.academicLevel}` : ""}</p>
             {u.bio && <p className="mt-2 text-sm">{u.bio}</p>}

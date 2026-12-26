@@ -99,9 +99,13 @@ export default function ProfilePage() {
                 <div className="flex-1">
                   <h2 className="flex items-center gap-1.5 text-xl font-extrabold">
                     {user.displayName}
-                    {user.verified && <BadgeCheck size={18} className="text-emerald-500" aria-label="Verified by Nexora" />}
+                    {user.verified && <BadgeCheck size={26} className="text-emerald-500" aria-label="Verified by Nexora" />}
                   </h2>
-                  {user.verified && <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">Verified student</p>}
+                  {user.verified && (
+                    <span className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:ring-emerald-900">
+                      <BadgeCheck size={14} aria-hidden /> Verified student
+                    </span>
+                  )}
                   <p className="text-sm text-ink-700/70 dark:text-mist-200">@{user.username} · {user.country ?? "Country hidden"} · {user.preferredLanguage ?? "en"}</p>
                   <div className="mt-2 flex flex-wrap gap-2">
                     <Badge tone="brand">Level {user.level} · {user.levelName}</Badge>
