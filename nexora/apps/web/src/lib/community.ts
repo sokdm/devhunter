@@ -48,6 +48,8 @@ export interface CommunityOverview {
 export const communityApi = {
   overview: () => req.get<CommunityOverview>("/community/overview"),
   channels: () => req.get<Channel[]>("/community/channels"),
+  unread: () => req.get<{ total: number; rooms: { scopeType: "channel" | "group"; scope: string; name: string; unread: number }[] }>("/community/unread"),
+  markRead: (scopeType: "channel" | "group", scope: string) => req.post<{ lastReadAt: string }>("/community/read", { scopeType, scope }),
   createChannel: (body: { name: string; description?: string; category?: string; rules?: string }) => req.post<Channel>("/community/channels", body),
   updateChannel: (id: string, body: Record<string, unknown>) => req.patch<Channel>(`/community/channels/${id}`, body),
   addChannelModerator: (id: string, username: string) => req.post(`/community/channels/${id}/moderators`, { username }),

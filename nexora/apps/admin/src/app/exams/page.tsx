@@ -7,7 +7,7 @@ export default function AdminExamsPage() {
   const [exams, setExams] = useState<{ id: string; title: string; category: string; subject: string; status: string; opensAt: string }[]>([]);
   const [message, setMessage] = useState("");
   const [form, setForm] = useState({ title: "", category: "WAEC", subject: "Mathematics", opensAt: "", closesAt: "", durationSeconds: 3600 });
-  useEffect(() => { adminLearningApi.exams().then((r) => setExams(r.data)).catch(() => setMessage("Failed to load examinations.")); }, []);
+  useEffect(() => { adminLearningApi.exams().then((r) => setExams(r.data ?? [])).catch(() => setMessage("Failed to load examinations.")); }, []);
   return (
     <AdminShell>
       <h1 className="text-2xl font-extrabold">Examinations</h1>

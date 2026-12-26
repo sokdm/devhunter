@@ -8,7 +8,7 @@ export default function SubjectsPage() {
   const [name, setName] = useState("");
   const [category, setCategory] = useState("academic");
   const [message, setMessage] = useState("");
-  useEffect(() => { adminLearningApi.subjects().then((r) => setSubjects(r.data)).catch(() => setMessage("Failed to load subjects.")); }, []);
+  useEffect(() => { adminLearningApi.subjects().then((r) => setSubjects(r.data ?? [])).catch(() => setMessage("Failed to load subjects.")); }, []);
   return (
     <AdminShell>
       <h1 className="text-2xl font-extrabold">Subjects</h1>

@@ -15,6 +15,11 @@ export default function ChannelChatPage() {
   useEffect(() => {
     communityApi.channels().then((cs) => setChannel(cs.find((c) => c._id === id) ?? null)).catch(() => {});
     communityApi.overview().then(setOverview).catch(() => {});
+    // Opening the room clears its red badge; a re-focus marks the newest again.
+    communityApi.markRead("channel", id).catch(() => {});
+    const onFocus = () => { communityApi.markRead("channel", id).catch(() => {}); };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
   }, [id]);
 
   return (

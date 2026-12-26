@@ -39,12 +39,15 @@ describe("tutor message schema", () => {
     expect(tutorMessageSchema.safeParse({ message: "   " }).success).toBe(false);
   });
 
-  it("falls back to the configured default for an unusable model id", async () => {
-    vi.stubEnv("OPENROUTER_MODEL", "");
+  it("assigns a default model and never fails on an unusable model id", async () => {
     const { resolveTutorModel } = await import("../src/services/aiTutorService.js");
-    expect(resolveTutorModel("GPT-4o mini")).toBe("openai/gpt-4o-mini");
-    expect(resolveTutorModel("openai/gpt-4o-mini")).toBe("openai/gpt-4o-mini");
-    expect(resolveTutorModel(undefined)).toBe("openai/gpt-4o-mini");
-    vi.unstubAllEnvs();
+    // Free cannot choose: whatever is sent, the assigned model is used.
+    const free = resolveTutorModel("free", "GPT-4o mini");
+    expect(free.honoured).toBe(false);
+    expect(free.model).toBe("qwen/qwen-2.5-7b-instruct");
+    expect(resolveTutorModel("free", undefined).model).toBe("qwen/qwen-2.5-7b-instruct");
+    // Paid plans may choose, but only from their catalogue.
+    expect(resolveTutorModel("plus", "openai/gpt-4o")).toEqual({ model: "openai/gpt-4o", honoured: true, note: undefined });
+    expect(resolveTutorModel("go", "not a model!").honoured).toBe(false);
   });
 });

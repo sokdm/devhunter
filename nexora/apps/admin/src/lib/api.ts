@@ -36,6 +36,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const adminApi = {
   me: () => request<{ user: { id: string; username: string; displayName: string; role: string } }>("/auth/me"),
   login: (body: unknown) => request<{ user?: { role: string }; mfaRequired?: boolean; challengeToken?: string }>("/auth/login", { method: "POST", body: JSON.stringify(body) }),
+  logout: () => request<{ loggedOut: boolean }>("/auth/logout", { method: "POST", body: "{}" }),
   verifyMfa: (body: { challengeToken: string | null; code: string }) => request<{ user: { role: string } }>("/auth/mfa/verify", { method: "POST", body: JSON.stringify(body) }),
   mfaEnroll: () => request<{ secret: string; otpauthUrl: string }>("/auth/mfa/enroll", { method: "POST", body: "{}" }),
   mfaConfirm: (code: string) => request<{ ok: boolean; mfaEnabled: boolean }>("/auth/mfa/confirm", { method: "POST", body: JSON.stringify({ code }) }),

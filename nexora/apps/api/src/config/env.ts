@@ -17,6 +17,16 @@ const schema = z.object({
   OPENROUTER_MODEL: z.string().default("openai/gpt-4o-mini"),
   OPENROUTER_TTS_MODEL: z.string().default("elevenlabs/eleven-v3-conversational"),
   OPENROUTER_TTS_VOICE: z.string().default("sarah"),
+  // Optional additional providers. Any one of them is enough for the tutor to
+  // work: the platform falls back across whichever keys are configured.
+  GEMINI_API_KEY: z.string().optional(),
+  GEMINI_MODEL: z.string().default("gemini-2.0-flash"),
+  OPENAI_API_KEY: z.string().optional(),
+  OPENAI_BASE_URL: z.string().default("https://api.openai.com/v1"),
+  // ElevenLabs voice for Tessa (falls back to OpenRouter TTS, then the browser).
+  ELEVENLABS_API_KEY: z.string().optional(),
+  ELEVENLABS_VOICE_ID: z.string().default("21m00Tcm4TlvDq8ikWAM"),
+  ELEVENLABS_MODEL: z.string().default("eleven_turbo_v2_5"),
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.coerce.number().int().positive().default(587),
   SMTP_SECURE: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),

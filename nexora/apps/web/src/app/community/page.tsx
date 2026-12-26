@@ -12,6 +12,16 @@ export default function CommunityHub() {
   const [friendsCount, setFriendsCount] = useState(0);
   const [overview, setOverview] = useState<CommunityOverview | null>(null);
   const [error, setError] = useState("");
+  const [unread, setUnread] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    const load = () => communityApi.unread()
+      .then((r) => setUnread(Object.fromEntries((r.rooms ?? []).map((room) => [`${room.scopeType}:${room.scope}`, room.unread]))))
+      .catch(() => {});
+    void load();
+    const timer = window.setInterval(load, 45_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     communityApi.channels().then(setChannels).catch(() => setError("Sign in to view the community."));
@@ -107,6 +117,11 @@ export default function CommunityHub() {
                       </span>
                       <span className="mt-0.5 block text-sm text-ink-700/70 dark:text-mist-200">{c.description}</span>
                     </span>
+                    {unread[`channel:${c._id}`] > 0 && (
+                      <span className="shrink-0 rounded-full bg-red-500 px-2.5 py-0.5 text-[11px] font-bold text-white" aria-label={`${unread[`channel:${c._id}`]} unread messages`}>
+                        {unread[`channel:${c._id}`] > 99 ? "99+" : unread[`channel:${c._id}`]} new
+                      </span>
+                    )}
                     <span className="hidden shrink-0 rounded-full bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white sm:inline">Open chat</span>
                   </Link>
                 </li>

@@ -52,6 +52,17 @@ export const AILE_BLOCK_TYPES = [
 ] as const;
 export type AileBlockType = (typeof AILE_BLOCK_TYPES)[number];
 
+/**
+ * Blocks that render as a picture rather than prose. Every lesson should carry
+ * at least one, whatever model wrote it — the renderer is Nexora's, so visual
+ * quality does not depend on the provider.
+ */
+export const AILE_VISUAL_BLOCK_TYPES = ["diagram", "interactive_diagram", "chart", "simulation", "formula", "image"] as const;
+export type AileVisualBlockType = (typeof AILE_VISUAL_BLOCK_TYPES)[number];
+export function isVisualBlockType(type: string): type is AileVisualBlockType {
+  return (AILE_VISUAL_BLOCK_TYPES as readonly string[]).includes(type);
+}
+
 export const TONE = ["info", "success", "warning", "tip", "advanced", "neutral"] as const;
 export type Tone = (typeof TONE)[number];
 

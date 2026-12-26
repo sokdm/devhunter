@@ -255,15 +255,23 @@ describe("plan entitlements", () => {
     expect(normalizePlan("plus")).toBe("plus");
   });
 
-  it("gates visual/interactive features by plan", () => {
+  it("gives every plan the visual renderers and gates model choice by plan", () => {
+    // Visual explanation is a platform capability, not a model or paid one.
+    for (const plan of ["free", "go", "pro", "plus"] as const) {
+      expect(planHasFeature(plan, "charts")).toBe(true);
+      expect(planHasFeature(plan, "diagrams")).toBe(true);
+      expect(planHasFeature(plan, "formulas")).toBe(true);
+      expect(planHasFeature(plan, "images")).toBe(true);
+      expect(featureDenialReason(plan, "charts")).toBeNull();
+    }
+    // Advanced simulations stay on paid tiers.
     expect(planHasFeature("free", "simulations")).toBe(false);
     expect(planHasFeature("go", "simulations")).toBe(true);
-    expect(planHasFeature("free", "manual_model_selection")).toBe(true);
+    // Free cannot choose a model; Go and above can.
+    expect(planHasFeature("free", "manual_model_selection")).toBe(false);
     expect(planHasFeature("go", "manual_model_selection")).toBe(true);
     expect(planHasFeature("go", "premium_models")).toBe(false);
     expect(planHasFeature("pro", "premium_models")).toBe(true);
-    expect(featureDenialReason("free", "charts")).toContain("Free plan");
-    expect(featureDenialReason("plus", "charts")).toBeNull();
   });
 
   it("limits quiz types on Free and allows them on higher plans", () => {
@@ -276,9 +284,10 @@ describe("plan entitlements", () => {
     const lesson = storedLesson();
     const free = toClientLesson(lesson, "free", "l");
     const freeTypes = free.blocks.map((block) => block.type);
+    // Free keeps every visual renderer; only the simulation is a paid extra.
     expect(freeTypes).not.toContain("simulation");
-    expect(freeTypes).not.toContain("chart");
-    expect(freeTypes).not.toContain("interactive_diagram");
+    expect(freeTypes).toContain("chart");
+    expect(freeTypes).toContain("interactive_diagram");
     expect(free.removedBlocks?.length).toBeGreaterThan(0);
     const freeQuiz = free.blocks.find((block) => block.type === "quiz");
     if (freeQuiz?.type === "quiz") {
@@ -302,13 +311,17 @@ describe("plan entitlements", () => {
     expect(state.resetAt).toBe("2026-12-27T00:00:00.000Z");
   });
 
-  it("lets every plan choose a model, while premium models stay plan-gated", () => {
-    expect(modelSelectionDenial("free", "openai/gpt-4o-mini", "openai/gpt-4o-mini")).toBeNull();
-    expect(modelSelectionDenial("free", "anthropic/claude-3.5-haiku", "openai/gpt-4o-mini")).toBeNull();
-    expect(modelSelectionDenial("free", undefined, "openai/gpt-4o-mini")).toBeNull();
-    expect(modelSelectionDenial("go", "openai/gpt-4o", "openai/gpt-4o-mini")).toBeNull();
-    expect(modelSelectionDenial("plus", "openai/gpt-4o", "openai/gpt-4o-mini")).toBeNull();
-    // Premium access is a separate feature flag, not a selection block.
+  it("lets Free use the assigned model and reserves model choice for paid plans", () => {
+    const assigned = "qwen/qwen-2.5-7b-instruct";
+    // Free: no selection, so any other id is denied with an upgrade hint.
+    expect(modelSelectionDenial("free", assigned, assigned)).toBeNull();
+    expect(modelSelectionDenial("free", undefined, assigned)).toBeNull();
+    expect(modelSelectionDenial("free", "deepseek/deepseek-chat-v3.1", assigned)).toContain("Free plan");
+    // Go chooses from its own catalogue; a higher tier's model is refused.
+    expect(modelSelectionDenial("go", "qwen/qwen-2.5-72b-instruct", assigned)).toBeNull();
+    expect(modelSelectionDenial("go", "openai/gpt-4o", assigned)).not.toBeNull();
+    // Plus reaches the flagship models.
+    expect(modelSelectionDenial("plus", "openai/gpt-4o", assigned)).toBeNull();
     expect(planHasFeature("free", "premium_models")).toBe(false);
     expect(planHasFeature("pro", "premium_models")).toBe(true);
   });

@@ -6,4 +6,5 @@ export * from "./learning.js";
 export * from "./community.js";
 export * from "./gamification.js";
 export * from "./plans.js";
+export * from "./tutorModels.js";
 export * from "./aile.js";

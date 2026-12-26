@@ -45,6 +45,10 @@ export interface PlanEntitlements {
   dailyVisualLessons: number;
   /** Quiz submissions (lesson knowledge checks) per day. */
   dailyQuizSubmissions: number;
+  /** Deep reasoning explanations allowed per reset window. */
+  reasoningPerDay: number;
+  /** How often the reasoning allowance resets (hours). Higher plans reset sooner. */
+  reasoningResetHours: number;
   /** Maximum structured blocks accepted in one generated lesson. */
   maxBlocksPerLesson: number;
   /** Maximum characters of AI lesson JSON accepted. */
@@ -60,18 +64,25 @@ export interface PlanEntitlements {
 
 const baseFeatures: Record<PlanFeature, boolean> = {
   visual_lessons: true,
-  interactive_blocks: false,
+  // Interactive blocks (steppers, tabs, comparisons, hotspot diagrams) are
+  // rendered by Nexora's own components, so Free students get them too. Only
+  // the physics simulations stay on paid tiers.
+  interactive_blocks: true,
   simulations: false,
   quizzes: false,
   advanced_quizzes: false,
   flashcards: false,
-  charts: false,
-  diagrams: false,
-  images: false,
+  // Visual explanation is a Nexora capability, not a model capability: every
+  // plan — including Free — receives diagrams, charts, images and formulas,
+  // because the platform renders them from validated structured output rather
+  // than relying on whatever model happens to support images.
+  charts: true,
+  diagrams: true,
+  images: true,
   formulas: true,
-  // Choosing the model is part of the tutor experience on every plan; only the
-  // premium models themselves stay plan-gated (`premium_models`).
-  manual_model_selection: true,
+  // Free users are assigned a model automatically; choosing one is a paid
+  // capability (Go and above).
+  manual_model_selection: false,
   premium_models: false,
   save_lessons: false,
   bookmarks: false,
@@ -86,8 +97,10 @@ export const PLAN_ENTITLEMENTS: Record<PlanId, PlanEntitlements> = {
     rank: 0,
     tagline: "Basic AI explanations with a taste of visual learning.",
     dailyAiMessages: 20,
-    dailyVisualLessons: 3,
+    dailyVisualLessons: 5,
     dailyQuizSubmissions: 2,
+    reasoningPerDay: 3,
+    reasoningResetHours: 24,
     maxBlocksPerLesson: 12,
     maxLessonCharacters: 24000,
     historyDays: 3,
@@ -99,9 +112,11 @@ export const PLAN_ENTITLEMENTS: Record<PlanId, PlanEntitlements> = {
     name: "Go",
     rank: 1,
     tagline: "All standard learning features, with a generous AI allowance.",
-    dailyAiMessages: 100,
-    dailyVisualLessons: 30,
-    dailyQuizSubmissions: 20,
+    dailyAiMessages: 150,
+    dailyVisualLessons: 40,
+    dailyQuizSubmissions: 25,
+    reasoningPerDay: 25,
+    reasoningResetHours: 24,
     maxBlocksPerLesson: 32,
     maxLessonCharacters: 48000,
     historyDays: 30,
@@ -109,7 +124,6 @@ export const PLAN_ENTITLEMENTS: Record<PlanId, PlanEntitlements> = {
     quizTypes: ["multiple_choice", "multiple_select", "true_false", "fill_blank", "matching", "ordering", "short_answer"],
     features: {
       ...baseFeatures,
-      interactive_blocks: true,
       simulations: true,
       quizzes: true,
       advanced_quizzes: true,
@@ -128,9 +142,11 @@ export const PLAN_ENTITLEMENTS: Record<PlanId, PlanEntitlements> = {
     name: "Pro",
     rank: 2,
     tagline: "Higher limits and advanced learning tools for serious study.",
-    dailyAiMessages: 300,
-    dailyVisualLessons: 100,
-    dailyQuizSubmissions: 60,
+    dailyAiMessages: 400,
+    dailyVisualLessons: 120,
+    dailyQuizSubmissions: 80,
+    reasoningPerDay: 80,
+    reasoningResetHours: 12,
     maxBlocksPerLesson: 40,
     maxLessonCharacters: 60000,
     historyDays: 180,
@@ -138,7 +154,6 @@ export const PLAN_ENTITLEMENTS: Record<PlanId, PlanEntitlements> = {
     quizTypes: ["multiple_choice", "multiple_select", "true_false", "fill_blank", "matching", "ordering", "short_answer"],
     features: {
       ...baseFeatures,
-      interactive_blocks: true,
       simulations: true,
       quizzes: true,
       advanced_quizzes: true,
@@ -158,9 +173,11 @@ export const PLAN_ENTITLEMENTS: Record<PlanId, PlanEntitlements> = {
     name: "Plus",
     rank: 3,
     tagline: "The highest AI allowance and every learning capability.",
-    dailyAiMessages: 600,
-    dailyVisualLessons: 250,
-    dailyQuizSubmissions: 150,
+    dailyAiMessages: 900,
+    dailyVisualLessons: 300,
+    dailyQuizSubmissions: 200,
+    reasoningPerDay: 200,
+    reasoningResetHours: 6,
     maxBlocksPerLesson: 40,
     maxLessonCharacters: 60000,
     historyDays: 3650,
@@ -168,7 +185,6 @@ export const PLAN_ENTITLEMENTS: Record<PlanId, PlanEntitlements> = {
     quizTypes: ["multiple_choice", "multiple_select", "true_false", "fill_blank", "matching", "ordering", "short_answer"],
     features: {
       ...baseFeatures,
-      interactive_blocks: true,
       simulations: true,
       quizzes: true,
       advanced_quizzes: true,

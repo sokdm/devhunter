@@ -17,19 +17,19 @@ export default function AdminQuizzesPage() {
       await adminLearningApi.publishQuiz(created.id);
       setMessage(`Trivia round “${created.title}” published — it is playable now.`);
       setRound((r) => ({ ...r, title: "", topic: "" }));
-      load();
+      load().catch(() => setMessage("Failed to load quiz data. Sign in as admin."));
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "The round could not be created.");
     } finally { setCreating(false); }
   }
   async function load() {
-    try { setQueue(await adminLearningApi.reviewQueue()); setQuizzes((await adminLearningApi.quizzes()).data); } catch { setMessage("Failed to load quiz data. Sign in as admin."); }
+    try { setQueue((await adminLearningApi.reviewQueue()) ?? []); setQuizzes((await adminLearningApi.quizzes()).data ?? []); } catch { setMessage("Failed to load quiz data. Sign in as admin."); }
   }
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load().catch(() => setMessage("Failed to load quiz data. Sign in as admin.")); }, []);
   async function decide(id: string, decision: "publish" | "reject") {
     await adminLearningApi.reviewQuestion(id, decision);
     setMessage(`Question ${decision === "publish" ? "published" : "rejected"}.`);
-    load();
+    load().catch(() => setMessage("Failed to load quiz data. Sign in as admin."));
   }
   return (
     <AdminShell>
