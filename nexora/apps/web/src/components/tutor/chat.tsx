@@ -419,6 +419,13 @@ export function TutorChat() {
     const replaceAssistant = (patch: Partial<UiMessage>) => {
       setMessages((current) => current.map((message) => (message.id === assistantId ? { ...message, ...patch } : message)));
     };
+    // A talk turn must always be answered out loud. Every branch records the
+    // text it produced here so the reply can be spoken once, whichever path won
+    // (visual lesson, plain stream, or fallback after an error).
+    let spokenReply = "";
+    // Voice turns speak regardless of the read-aloud toggle: the student asked
+    // by speaking, so they expect to hear the answer.
+    const shouldSpeak = Boolean(options.voice) || settings.readAloud;
 
     try {
       if (settings.visual && canVisual) {
@@ -457,7 +464,7 @@ export function TutorChat() {
                 },
                 attempts: [],
               });
-              if (settings.readAloud) void speak({ id: assistantId, role: "assistant", content: payload.lesson.plainText });
+              spokenReply = payload.lesson.plainText;
               if (payload.degraded) setError("That answer came back without visuals, so it is shown as plain text.");
             },
           });
@@ -470,7 +477,8 @@ export function TutorChat() {
                 replaceAssistant({ content: plain, pending: true });
               },
               onDone: (payload) => {
-                replaceAssistant({ content: plain || "Let me explain that again in plain words.", pending: false });
+                replaceAssistant({ content: plain || "That explanation could not be shown, so I answered in words instead.", pending: false });
+                spokenReply = plain || "That explanation could not be shown, so I answered in words instead.";
                 if (payload.conversationId) setConversationId(payload.conversationId);
               },
             });
@@ -490,6 +498,7 @@ export function TutorChat() {
             },
             onDone: (payload) => {
               replaceAssistant({ content: streamed || "…", pending: false });
+              spokenReply = streamed;
               if (payload.conversationId) setConversationId(payload.conversationId);
             },
           });
@@ -505,6 +514,7 @@ export function TutorChat() {
           },
           onDone: (payload) => {
             replaceAssistant({ content: streamed || "…", pending: false });
+            spokenReply = streamed;
             if (payload.conversationId) setConversationId(payload.conversationId);
             if (payload.xpAwarded) {
               setSessionXp((total) => total + (payload.xpAwarded ?? 0));
@@ -535,6 +545,10 @@ export function TutorChat() {
       setStage("");
       abortRef.current = null;
       textareaRef.current?.focus();
+    }
+    // Whoever answered — lesson, plain stream or fallback — read the answer back.
+    if (shouldSpeak && spokenReply.trim() && !controller.signal.aborted) {
+      void speak({ id: assistantId, role: "assistant", content: spokenReply });
     }
   }
 
