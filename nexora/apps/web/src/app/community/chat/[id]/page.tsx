@@ -60,7 +60,7 @@ export default function ChannelChatPage() {
               <div className="mt-4">
                 <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-ink-700/60 dark:text-mist-200/70">
                   <Megaphone size={12} aria-hidden /> Announcements
-                  <BadgeCheck size={12} className="text-sky-500" aria-label="Verified" />
+                  <BadgeCheck size={12} className="text-emerald-500" aria-label="Verified by Nexora" />
                 </p>
                 <ul className="mt-2 space-y-2">
                   {overview.announcements.map((item) => (

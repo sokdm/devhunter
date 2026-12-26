@@ -67,7 +67,7 @@ export const api = {
 
 export interface SessionUser {
   id: string; username: string; displayName: string; email?: string; role: string;
-  emailVerified: boolean; verified?: boolean; onboardingCompleted: boolean; totalXp: number; level: number; levelName: string;
+  emailVerified: boolean; verified?: boolean; verifiedAt?: string | null; plan?: string; onboardingCompleted: boolean; totalXp: number; level: number; levelName: string;
   currentStreak: number; country?: string; preferredLanguage?: string; avatarUrl?: string;
   subjectsOfInterest?: string[]; learningGoals?: string[]; educationLevel?: string;
 }

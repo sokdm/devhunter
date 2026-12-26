@@ -4,7 +4,7 @@ import Link from "next/link";
 import { AppShell } from "@/components/layout";
 import { Avatar, Badge, Button, Card, EmptyState, Input, Select } from "@/components/ui";
 import { communityApi, type GroupData } from "@/lib/community";
-import { Compass, Search, Users } from "lucide-react";
+import { BadgeCheck, Compass, Search, Users } from "lucide-react";
 
 export default function DiscoverPage() {
   const [students, setStudents] = useState<any[]>([]);
@@ -25,7 +25,7 @@ export default function DiscoverPage() {
   return (
     <AppShell>
       <h1 className="flex items-center gap-2 text-2xl font-extrabold"><Compass size={24} /> Discover students</h1>
-      <p className="mt-1 text-sm text-ink-700/75 dark:text-mist-200">Find learners by subject, interest, country and level. Private profile information stays hidden — only public social profiles appear.</p>
+      <p className="mt-1 text-sm text-ink-700/75 dark:text-mist-200">Find learners by subject, interest, country and level. Verified students (green badge) are always listed first, then the highest ranked. Private profile information stays hidden.</p>
       {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-200">{error}</p>}
       <Card className="mt-6">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
@@ -45,7 +45,10 @@ export default function DiscoverPage() {
                 <li key={s.id} className="flex items-center gap-3 py-3">
                   <Avatar name={s.displayName} src={s.avatar ?? undefined} size={40} />
                   <span className="min-w-0 flex-1">
-                    <Link href={`/students/${s.id}`} className="block truncate font-semibold hover:underline">{s.displayName}</Link>
+                    <Link href={`/students/${s.id}`} className="flex items-center gap-1.5 truncate font-semibold hover:underline">
+                      {s.displayName}
+                      {s.verified && <BadgeCheck size={15} className="shrink-0 text-emerald-500" aria-label="Verified student" />}
+                    </Link>
                     <span className="text-xs text-ink-700/60 dark:text-mist-200">@{s.username} · Level {s.level} · {s.xp} XP · streak {s.streak}{s.country ? ` · ${s.country}` : ""}</span>
                     {(s.interests ?? []).length > 0 && <span className="mt-1 flex flex-wrap gap-1">{s.interests.map((i: string) => <Badge key={i} tone="neutral">{i}</Badge>)}</span>}
                   </span>

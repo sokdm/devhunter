@@ -4,6 +4,7 @@ import { PublicHeader, Footer } from "@/components/layout";
 import { Badge, Button, Card, ProgressBar, SectionHeading } from "@/components/ui";
 import { CountUp, FloatingCard, Marquee, Reveal } from "@/components/Animated";
 import { CATEGORIES, FEATURES, HOW_IT_WORKS } from "@/lib/content";
+import { PlanCards } from "@/components/plans/PlanCards";
 
 const COUNTRIES = [
   "🇳🇬 Nigeria", "🇰🇪 Kenya", "🇬🇭 Ghana", "🇿🇦 South Africa", "🇮🇳 India", "🇵🇭 Philippines",
@@ -267,6 +268,21 @@ export default function LandingPage() {
                 <Bot size={17} className="shrink-0 text-brand-600 dark:text-brand-300" /> AI tutor: “Stuck on quadratic equations? Let&apos;s work one together.”
               </div>
             </Card>
+          </Reveal>
+        </section>
+
+        {/* ── PLANS ─────────────────────────────────────────────── */}
+        <section id="plans" className="mx-auto max-w-7xl px-4 pb-16 sm:px-6">
+          <Reveal>
+            <PlanCards
+              heading="Plans that grow with your studying"
+              subheading="Start free. Move up when you want more tutor messages, deeper reasoning and model choice. Every plan includes diagrams, charts, maths and animations."
+            />
+            <div className="mt-4">
+              <Link href="/pricing" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-600 hover:underline dark:text-brand-300">
+                Compare every plan <ChevronRight size={15} />
+              </Link>
+            </div>
           </Reveal>
         </section>
 

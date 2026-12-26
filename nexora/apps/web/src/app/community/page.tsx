@@ -74,7 +74,7 @@ export default function CommunityHub() {
         <section className="mt-5 rounded-2xl border border-brand-200 bg-brand-50/70 p-4 dark:border-brand-900 dark:bg-brand-950/40" aria-label="Announcements from Nexora AI">
           <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-brand-700 dark:text-brand-300">
             <Megaphone size={13} aria-hidden /> Announcements · Nexora AI
-            <BadgeCheck size={13} className="text-sky-500" aria-label="Verified official account" />
+            <BadgeCheck size={13} className="text-emerald-500" aria-label="Verified by Nexora" />
           </p>
           <ul className="mt-2 space-y-2">
             {overview.announcements.map((item) => (

@@ -26,7 +26,8 @@ export default function AdminDashboard() {
       {error && <p role="alert" className="mt-4 rounded-xl bg-red-950 px-4 py-3 text-sm text-red-200">{error}</p>}
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         {stats ? [
-          ["Total users", stats.users], ["Email verified", stats.verified], ["Published courses", stats.publishedCourses],
+          ["Total users", stats.users], ["Green badges", stats.verifiedBadges], ["Banned", stats.banned],
+          ["Email verified", stats.verified], ["Published courses", stats.publishedCourses],
           ["Upcoming competitions", stats.upcomingCompetitions], ["Active (7 days)", stats.activeLast7Days],
         ].map(([label, value]) => (
           <div key={label as string} className="rounded-2xl border border-white/10 bg-white/5 p-5"><p className="text-sm text-white/70">{label as string}</p><p className="mt-2 text-3xl font-extrabold">{value as number}</p></div>
