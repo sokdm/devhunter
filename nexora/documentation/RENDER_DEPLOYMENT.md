@@ -52,7 +52,7 @@ The frontends need the API's URL, so create the API first.
    - **Runtime:** Node
    - **Branch:** `main`
    - **Build Command:**
-     `npm ci && npm run build -w @nexora/shared && npm run build -w @nexora/api`
+     `npm ci --include=dev && npm run build -w @nexora/shared && npm run build -w @nexora/api`
    - **Start Command:** `npm run start -w @nexora/api`
    - **Plan:** Starter (Free works for testing but sleeps after 15 idle
      minutes; Starter stays always-on).
@@ -92,7 +92,7 @@ Repeat for both — they differ only in name and build command.
 
 - **Name:** `nexora-web` · **Root Directory:** `nexora` (required; contains `package-lock.json`) · **Branch:** `main`
 - **Build Command:**
-  `npm ci && npm run build -w @nexora/shared && npm run build -w @nexora/web`
+  `npm ci --include=dev && npm run build -w @nexora/shared && npm run build -w @nexora/web`
 - **Start Command:** `npm run start -w @nexora/web`
 - **Environment Variables:**
   - `API_URL` = `https://nexora-api.onrender.com` (your API URL; `/api/v1`
@@ -111,7 +111,7 @@ the API's cookies are relayed to the web origin.
 
 - **Name:** `nexora-admin` · **Root Directory:** `nexora` (required; contains `package-lock.json`) · **Branch:** `main`
 - **Build Command:**
-  `npm ci && npm run build -w @nexora/shared && npm run build -w @nexora/admin`
+  `npm ci --include=dev && npm run build -w @nexora/shared && npm run build -w @nexora/admin`
 - **Start Command:** `npm run start -w @nexora/admin`
 - **Environment Variable:** `NEXT_PUBLIC_API_URL` =
   `https://nexora-api.onrender.com/api/v1`
@@ -187,6 +187,7 @@ works without it.
 
 | Symptom | Likely cause / fix |
 |---|---|
+| Build fails with `TS7016: Could not find a declaration file for module 'express'` (and a wall of `TS7006: Parameter 'req' implicitly has an 'any' type`) | devDependencies were not installed. `NODE_ENV=production` makes npm skip them, but `typescript`, `@types/*`, `tailwindcss` and `postcss` live there. The repo's `.npmrc` sets `include=dev`; also use `npm ci --include=dev` in the build command and redeploy with **Clear build cache**. |
 | `npm ci` says no package-lock.json | Set the Render service **Root Directory** to `nexora` (not blank and not `nexora/apps/web` or `nexora/apps/admin`). The committed lockfile is at `nexora/package-lock.json`. Save the setting and redeploy. |
 | API startup says `APP_URL: Invalid url` | In the API service Environment tab, set `APP_URL` to the complete public student URL such as `https://nexora-web.onrender.com`. Do not enter `nexora-web.onrender.com`, `$APP_URL`, quotes, or `/verify-email`. |
 | API startup says `ALLOWED_ORIGINS` is missing | The API now starts with `APP_URL` as its sole allowed browser origin. To enable both frontends, add both full HTTPS origins to `ALLOWED_ORIGINS`, separated by a comma, with no quotes or trailing slashes. |
