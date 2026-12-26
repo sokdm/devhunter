@@ -2,12 +2,12 @@
 import { useEffect, useState } from "react";
 import { AdminShell } from "@/components/AdminShell";
 import { adminGamificationApi } from "@/lib/api";
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api/v1";
+import { CLIENT_API_BASE } from "@/lib/api-base";
 export default function AdminCompetitionsPage() {
   const [items, setItems] = useState<{ id: string; title: string; subject: string; status: string; startsAt: string }[]>([]);
   const [error, setError] = useState("");
   useEffect(() => {
-    fetch(`${API_URL}/catalog/competitions?page=1&limit=20`, { credentials: "include" }).then(async (r) => {
+    fetch(`${CLIENT_API_BASE}/catalog/competitions?page=1&limit=20`, { credentials: "include" }).then(async (r) => {
       const j = await r.json();
       if (!r.ok) throw new Error(j.error?.message ?? "Failed");
       setItems(j.data ?? []);

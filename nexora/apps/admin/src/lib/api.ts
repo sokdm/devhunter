@@ -1,8 +1,36 @@
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api/v1";
+import { CLIENT_API_BASE } from "./api-base";
+
+/**
+ * The admin console calls its own origin (`/api/v1`), and a Next route handler
+ * proxies to the real API using the server-side `API_URL`. Nothing is baked in
+ * at build time, so a wrong or missing `NEXT_PUBLIC_API_URL` can no longer
+ * produce a 404 — only a clear "API not configured" message.
+ */
+const API_URL = CLIENT_API_BASE;
+
+/** Turns an HTTP failure into something an administrator can act on. */
+export function describeApiFailure(status: number, message?: string): string {
+  if (status === 404) {
+    return `${message ?? "Not found"} — the admin console reached its own /api/v1 proxy but the API did not recognise the path. Check that API_URL on the admin service points at the deployed API root (for example https://your-api.onrender.com) and that the API service is redeployed.`;
+  }
+  if (status === 503) {
+    return message ?? "The admin console could not reach the API. Set API_URL on this service and restart it.";
+  }
+  if (status === 502) {
+    return message ?? "The API service could not be reached. It may be asleep or restarting — try again in a moment.";
+  }
+  return message ?? `Request failed (${status})`;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, { credentials: "include", headers: { "Content-Type": "application/json" }, ...init });
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, { credentials: "include", headers: { "Content-Type": "application/json" }, ...init });
+  } catch {
+    throw new Error("The admin console could not reach its own server. Check the service status and reload the page.");
+  }
   const json = (await res.json().catch(() => ({}))) as { success?: boolean; data?: T; error?: { message?: string } };
-  if (!res.ok || json.success === false) throw new Error(json.error?.message ?? `Request failed (${res.status})`);
+  if (!res.ok || json.success === false) throw new Error(describeApiFailure(res.status, json.error?.message));
   return json.data as T;
 }
 export const adminApi = {
