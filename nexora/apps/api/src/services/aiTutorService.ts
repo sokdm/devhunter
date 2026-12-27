@@ -62,6 +62,8 @@ export async function listModels(plan: unknown): Promise<{
   selection: boolean;
   defaultModel: string;
   reasoning: { perWindow: number; resetHours: number };
+  /** Model that draws a lesson illustration, or null when the plan has none. */
+  imageModel: { id: string; name: string } | null;
   providers: string[];
 }> {
   const policy = modelPolicyForPlan(plan);
@@ -76,6 +78,7 @@ export async function listModels(plan: unknown): Promise<{
     selection: policy.selection,
     defaultModel: policy.defaultModel,
     reasoning: policy.reasoning,
+    imageModel: policy.imageModel,
     providers,
   };
 }
@@ -135,14 +138,44 @@ export async function sendTutorMessage(opts: { userId: string; conversationId?: 
 }
 
 /**
- * Tessa's voice. ElevenLabs is used when its key is present (it sounds the most
- * natural), otherwise the OpenRouter audio endpoint is tried, and if neither is
- * configured the client falls back to the device voice. The student never sees
- * a silent call screen: the failure is reported so the UI can switch voices.
+ * Tessa's voice.
+ *
+ * OpenRouter's `/audio/speech` endpoint is the primary path: it speaks with the
+ * ElevenLabs `eleven-v3` model and bills against OPENROUTER_API_KEY, so one AI
+ * key is enough. A direct ElevenLabs key (if the operator added one) is the
+ * fallback, and if both are unavailable the route reports it so the browser can
+ * use its own voice instead of leaving a silent call.
  */
 export async function synthesizeTutorSpeech(input: string, signal?: AbortSignal): Promise<Response> {
   const text = input.trim();
   if (!text) throw badRequest("Text is required");
+
+  const failures: string[] = [];
+
+  if (env.OPENROUTER_API_KEY) {
+    try {
+      const res = await fetch("https://openrouter.ai/api/v1/audio/speech", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${env.OPENROUTER_API_KEY}`, "Content-Type": "application/json", "X-Title": "Nexora Tessa Tutor", Accept: "audio/mpeg" },
+        body: JSON.stringify({
+          model: env.OPENROUTER_TTS_MODEL,
+          input: text,
+          voice: env.OPENROUTER_TTS_VOICE,
+          response_format: "mp3",
+        }),
+        signal,
+      });
+      if (res.ok && res.body) {
+        return new Response(res.body, { status: 200, headers: { "content-type": res.headers.get("content-type") ?? "audio/mpeg" } });
+      }
+      failures.push(`OpenRouter ${res.status}`);
+      console.warn(`[speech] OpenRouter audio returned ${res.status}, falling back`);
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      failures.push(error instanceof Error ? error.message : "OpenRouter error");
+      console.warn("[speech] OpenRouter audio failed, falling back:", error instanceof Error ? error.message : error);
+    }
+  }
 
   if (env.ELEVENLABS_API_KEY) {
     try {
@@ -159,24 +192,19 @@ export async function synthesizeTutorSpeech(input: string, signal?: AbortSignal)
       if (res.ok && res.body) {
         return new Response(res.body, { status: 200, headers: { "content-type": res.headers.get("content-type") ?? "audio/mpeg" } });
       }
-      console.warn(`[speech] ElevenLabs returned ${res.status}, falling back`);
+      failures.push(`ElevenLabs ${res.status}`);
+      console.warn(`[speech] ElevenLabs returned ${res.status}`);
     } catch (error) {
       if (signal?.aborted) throw error;
-      console.warn("[speech] ElevenLabs failed, falling back:", error instanceof Error ? error.message : error);
+      failures.push(error instanceof Error ? error.message : "ElevenLabs error");
+      console.warn("[speech] ElevenLabs failed:", error instanceof Error ? error.message : error);
     }
   }
 
-  if (!env.OPENROUTER_API_KEY) {
-    throw serviceUnavailable("No speech provider is configured. Add ELEVENLABS_API_KEY (or an OpenRouter key) in the server environment.");
+  if (!env.OPENROUTER_API_KEY && !env.ELEVENLABS_API_KEY) {
+    throw serviceUnavailable("No speech provider is configured. Add OPENROUTER_API_KEY (Tessa speaks through OpenRouter) in the server environment.");
   }
-  const res = await fetch("https://openrouter.ai/api/v1/audio/speech", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${env.OPENROUTER_API_KEY}`, "Content-Type": "application/json", "X-Title": "Nexora Tessa Tutor" },
-    body: JSON.stringify({ model: env.OPENROUTER_TTS_MODEL, input: text, voice: env.OPENROUTER_TTS_VOICE, response_format: "mp3" }),
-    signal,
-  });
-  if (!res.ok) throw serviceUnavailable(`Speech synthesis is unavailable (OpenRouter returned ${res.status}). The device voice will be used instead.`);
-  return new Response(res.body, { status: res.status, headers: res.headers });
+  throw serviceUnavailable(`Speech synthesis is unavailable right now (${failures.join("; ")}). The device voice will be used instead.`);
 }
 
 /**

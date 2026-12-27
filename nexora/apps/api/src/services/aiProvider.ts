@@ -66,7 +66,7 @@ export function providerForModel(modelId?: string): TutorProvider {
   if (entry) return entry.provider;
   // Unknown ids are treated as OpenRouter-style ids, which is the historical
   // default, unless they are clearly Gemini/OpenAI names.
-  if (modelId?.startsWith("gemini")) return "gemini";
+  if (modelId?.startsWith("gemini") || modelId?.startsWith("google/gemini")) return "gemini";
   if (modelId?.startsWith("gpt") || modelId?.startsWith("o1") || modelId?.startsWith("o3")) return "openai";
   return "openrouter";
 }
@@ -296,4 +296,49 @@ async function* streamFromProvider(provider: TutorProvider, model: string, optio
       }
     }
   }
+}
+
+/* ------------------------------------------------------------- image models */
+
+export interface GeneratedImage {
+  /** `data:image/png;base64,...` ready for upload or inline display. */
+  dataUrl: string;
+  mimeType: string;
+  model: string;
+}
+
+/**
+ * Draws an original picture with a Gemini image model (Nano Banana / Gemini
+ * Flash Image). Only the platform calls this — a model is never allowed to
+ * invent a URL, so the picture is generated here, stored through the media
+ * service and then attached to the lesson.
+ *
+ * Throws a descriptive error when no image model is configured; callers treat
+ * that as "keep the built-in diagram".
+ */
+export async function generateImage(prompt: string, options: { model?: string; signal?: AbortSignal } = {}): Promise<GeneratedImage> {
+  const model = (options.model || env.GEMINI_IMAGE_MODEL || "").trim();
+  if (!env.GEMINI_API_KEY) throw serviceUnavailable("Image generation needs GEMINI_API_KEY in the API environment.");
+  if (!model) throw serviceUnavailable("Image generation is switched off (GEMINI_IMAGE_MODEL is empty).");
+
+  const res = await fetch(geminiUrl(model), {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+    body: JSON.stringify({
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      generationConfig: { responseModalities: ["IMAGE"], temperature: 0.6 },
+    }),
+    signal: options.signal,
+  });
+  const json = (await res.json().catch(() => ({}))) as {
+    candidates?: { content?: { parts?: { inlineData?: { mimeType?: string; data?: string }; inline_data?: { mime_type?: string; data?: string } }[] } }[];
+    error?: { message?: string };
+  };
+  if (!res.ok) throw new Error(json.error?.message ?? `Gemini image model returned ${res.status}`);
+
+  const parts = json.candidates?.[0]?.content?.parts ?? [];
+  const imagePart = parts.map((part) => part.inlineData ?? part.inline_data).find((data) => data?.data);
+  if (!imagePart?.data) throw new Error("Gemini image model returned no image");
+  const mimeType = (("mimeType" in imagePart ? imagePart.mimeType : undefined) ?? ("mime_type" in imagePart ? imagePart.mime_type : undefined) ?? "image/png").toLowerCase();
+  return { dataUrl: `data:${mimeType};base64,${imagePart.data}`, mimeType, model };
 }

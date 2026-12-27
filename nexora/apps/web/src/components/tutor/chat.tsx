@@ -150,6 +150,7 @@ export function TutorChat() {
   const [entitlements, setEntitlements] = useState<EntitlementResponse | null>(null);
   const [usage, setUsage] = useState<TutorUsage | null>(null);
   const [models, setModels] = useState<TutorModel[]>([]);
+  const [imageModel, setImageModel] = useState<{ id: string; name: string } | null>(null);
   const [connection, setConnection] = useState<TutorConnection>("checking");
   const [connectionDetail, setConnectionDetail] = useState("");
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
@@ -223,6 +224,7 @@ export function TutorChat() {
     try {
       const data = await tutorApi.models();
       setModels(data.models ?? []);
+      setImageModel(data.imageModel ?? null);
       setSettings((current) => ({
         ...current,
         model: current.model && data.models?.some((model) => model.id === current.model)
@@ -787,7 +789,7 @@ export function TutorChat() {
           {models.length > 0 && (
             <p className="mt-2 text-[11px] text-ink-700/60 dark:text-mist-200/70">
               {canSelectModel
-                ? "Choose the model for this lesson. Visual diagrams, maths, charts and animations are built by Nexora either way."
+                ? `Choose the model for this lesson. Diagrams, maths, charts and animations are built by Nexora either way${imageModel ? `, and ${imageModel.name} draws the lesson illustration` : ""}.`
                 : `The ${planName} plan uses ${models.find((model) => model.isDefault)?.name ?? "an assigned model"} automatically. Diagrams, maths, charts and animations are still included — model choice unlocks on Go.`}
             </p>
           )}

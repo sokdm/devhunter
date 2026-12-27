@@ -312,16 +312,16 @@ describe("plan entitlements", () => {
   });
 
   it("lets Free use the assigned model and reserves model choice for paid plans", () => {
-    const assigned = "qwen/qwen-2.5-7b-instruct";
+    const assigned = "google/gemini-2.5-flash-lite";
     // Free: no selection, so any other id is denied with an upgrade hint.
     expect(modelSelectionDenial("free", assigned, assigned)).toBeNull();
     expect(modelSelectionDenial("free", undefined, assigned)).toBeNull();
-    expect(modelSelectionDenial("free", "deepseek/deepseek-chat-v3.1", assigned)).toContain("Free plan");
+    expect(modelSelectionDenial("free", "google/gemini-2.5-flash", assigned)).toContain("Free plan");
     // Go chooses from its own catalogue; a higher tier's model is refused.
-    expect(modelSelectionDenial("go", "qwen/qwen-2.5-72b-instruct", assigned)).toBeNull();
-    expect(modelSelectionDenial("go", "openai/gpt-4o", assigned)).not.toBeNull();
+    expect(modelSelectionDenial("go", "google/gemini-2.5-flash", assigned)).toBeNull();
+    expect(modelSelectionDenial("go", "google/gemini-2.5-pro", assigned)).not.toBeNull();
     // Plus reaches the flagship models.
-    expect(modelSelectionDenial("plus", "openai/gpt-4o", assigned)).toBeNull();
+    expect(modelSelectionDenial("plus", "google/gemini-2.5-pro", assigned)).toBeNull();
     expect(planHasFeature("free", "premium_models")).toBe(false);
     expect(planHasFeature("pro", "premium_models")).toBe(true);
   });

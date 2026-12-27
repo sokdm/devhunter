@@ -44,10 +44,10 @@ describe("tutor message schema", () => {
     // Free cannot choose: whatever is sent, the assigned model is used.
     const free = resolveTutorModel("free", "GPT-4o mini");
     expect(free.honoured).toBe(false);
-    expect(free.model).toBe("qwen/qwen-2.5-7b-instruct");
-    expect(resolveTutorModel("free", undefined).model).toBe("qwen/qwen-2.5-7b-instruct");
+    expect(free.model).toBe("google/gemini-2.5-flash-lite");
+    expect(resolveTutorModel("free", undefined).model).toBe("google/gemini-2.5-flash-lite");
     // Paid plans may choose, but only from their catalogue.
-    expect(resolveTutorModel("plus", "openai/gpt-4o")).toEqual({ model: "openai/gpt-4o", honoured: true, note: undefined });
+    expect(resolveTutorModel("plus", "google/gemini-2.5-pro")).toEqual({ model: "google/gemini-2.5-pro", honoured: true, note: undefined });
     expect(resolveTutorModel("go", "not a model!").honoured).toBe(false);
   });
 });

@@ -195,7 +195,8 @@ export const examCreateSchema = z.object({
   status: z.enum(["draft", "published", "closed"]).default("draft"), sections: z.array(examSectionSchema).min(1).max(10),
 });
 export const manualMarkSchema = z.object({ marksAwarded: z.number().int().min(0), feedback: z.string().max(1000).optional() });
-export const DEFAULT_TUTOR_MODEL = "openai/gpt-4o-mini";
+/** Cheapest capable model; matches the Free default in the tutor catalogue. */
+export const DEFAULT_TUTOR_MODEL = "google/gemini-2.5-flash-lite";
 
 /**
  * Premium-tier tutor models. These are the paid/flagship models shown with a

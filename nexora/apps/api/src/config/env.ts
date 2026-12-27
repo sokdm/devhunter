@@ -14,16 +14,29 @@ const schema = z.object({
   CLOUDINARY_API_KEY: z.string().optional(),
   CLOUDINARY_API_SECRET: z.string().optional(),
   OPENROUTER_API_KEY: z.string().min(1).optional(),
-  OPENROUTER_MODEL: z.string().default("openai/gpt-4o-mini"),
-  OPENROUTER_TTS_MODEL: z.string().default("elevenlabs/eleven-v3-conversational"),
-  OPENROUTER_TTS_VOICE: z.string().default("sarah"),
+  // Fallback model used when a request is routed through OpenRouter. Gemini
+  // Flash keeps tutoring cheap; override it in Render to change models without
+  // a redeploy.
+  OPENROUTER_MODEL: z.string().default("google/gemini-2.5-flash"),
+  // Tessa's voice. The OpenRouter audio/speech endpoint is the default path and
+  // bills against OPENROUTER_API_KEY, so a single AI key is all Tessa needs.
+  OPENROUTER_TTS_MODEL: z.string().default("elevenlabs/eleven-v3"),
+  OPENROUTER_TTS_VOICE: z.string().default("Rachel"),
   // Optional additional providers. Any one of them is enough for the tutor to
   // work: the platform falls back across whichever keys are configured.
   GEMINI_API_KEY: z.string().optional(),
-  GEMINI_MODEL: z.string().default("gemini-2.0-flash"),
+  // Cheap, fast Gemini Flash is the tutor default; the image model draws the one
+  // illustration a visual lesson may ask for (set it to an empty string to stop
+  // generated illustrations and keep the built-in SVG fallback).
+  GEMINI_MODEL: z.string().default("gemini-2.5-flash"),
+  GEMINI_IMAGE_MODEL: z.string().default("gemini-2.5-flash-image"),
+  // "paid" = only Go and above get generated illustrations, "all" = every plan,
+  // "off" = never generate (the lesson keeps its diagram/SVG visuals).
+  TUTOR_IMAGE_GENERATION: z.enum(["paid", "all", "off"]).default("paid"),
   OPENAI_API_KEY: z.string().optional(),
   OPENAI_BASE_URL: z.string().default("https://api.openai.com/v1"),
-  // ElevenLabs voice for Tessa (falls back to OpenRouter TTS, then the browser).
+  // Optional direct ElevenLabs key. When set it is the fallback if OpenRouter's
+  // audio endpoint fails; the browser voice is the last resort.
   ELEVENLABS_API_KEY: z.string().optional(),
   ELEVENLABS_VOICE_ID: z.string().default("21m00Tcm4TlvDq8ikWAM"),
   ELEVENLABS_MODEL: z.string().default("eleven_turbo_v2_5"),
