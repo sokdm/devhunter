@@ -12,6 +12,10 @@ import { isMediaConfigured, uploadImageDataUrl } from "./mediaService.js";
  * model draws it from the description, the media service stores it on
  * Cloudinary, and the returned https URL is written into the block.
  *
+ * The picture is drawn through OpenRouter (`modalities: ["image","text"]`, the
+ * same OPENROUTER_API_KEY as the tutor) and falls back to a direct Gemini key if
+ * one is configured.
+ *
  * Every failure path is deliberate: no key, no Cloudinary account, a refused
  * prompt or a slow model all leave the lesson exactly as it was, so a lesson can
  * never fail because an illustration could not be drawn.
@@ -55,7 +59,9 @@ export async function illustrateLessonBlocks<T extends { blocks: AnyBlock[] }>(
 
   if (!targets.length) return { lesson, reason: "no image block" };
   if (!planAllowsIllustrations(options.plan)) return { lesson, reason: "plan does not include generated illustrations" };
-  if (!env.GEMINI_API_KEY) return { lesson, reason: "GEMINI_API_KEY is not configured" };
+  // The picture can be drawn through OpenRouter (the same key the tutor uses)
+  // or a direct Gemini key; Cloudinary stores the result either way.
+  if (!env.OPENROUTER_API_KEY && !env.GEMINI_API_KEY) return { lesson, reason: "no image provider key (OPENROUTER_API_KEY or GEMINI_API_KEY)" };
   if (!env.GEMINI_IMAGE_MODEL) return { lesson, reason: "GEMINI_IMAGE_MODEL is empty" };
   if (!isMediaConfigured()) return { lesson, reason: "Cloudinary is not configured" };
 
@@ -69,7 +75,12 @@ export async function illustrateLessonBlocks<T extends { blocks: AnyBlock[] }>(
 
   try {
     const { block, index } = targets[0];
-    const image = await generateImage(illustrationPrompt(block), { model: env.GEMINI_IMAGE_MODEL || model.id, signal: controller.signal });
+    const image = await generateImage(illustrationPrompt(block), {
+      model: env.GEMINI_IMAGE_MODEL || model.id,
+      // Lessons show the picture wide, so ask for a landscape crop.
+      aspectRatio: "4:3",
+      signal: controller.signal,
+    });
     const upload = await uploadImageDataUrl(image.dataUrl, "lessons");
     const blocks = lesson.blocks.map((entry, position) =>
       position === index
