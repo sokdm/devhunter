@@ -30,8 +30,27 @@ export function Badge({ children, tone = "brand" }: { children: ReactNode; tone?
   return <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${tones}`}>{children}</span>;
 }
 
+/**
+ * A circle, always. Tailwind's preflight sets `img { height: auto }`, so a
+ * portrait photo used to stretch into a tall rounded rectangle inside a chat
+ * row; the explicit width/height here crop it into the same circle the initials
+ * avatar uses.
+ */
 export function Avatar({ name, src, size = 44 }: { name: string; src?: string; size?: number }) {
-  if (src) return <img src={src} alt={name} width={size} height={size} className="rounded-full object-cover ring-2 ring-brand-200" />;
+  if (src) {
+    return (
+      <img
+        src={src}
+        alt={name}
+        width={size}
+        height={size}
+        loading="lazy"
+        decoding="async"
+        style={{ width: size, height: size, minWidth: size, maxWidth: size, minHeight: size, maxHeight: size }}
+        className="aspect-square shrink-0 rounded-full object-cover ring-2 ring-brand-200"
+      />
+    );
+  }
   return (
     <span aria-hidden className="inline-flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-violet-500 font-bold text-white ring-2 ring-brand-200" style={{ width: size, height: size, fontSize: Math.max(13, size / 3) }}>
       {name.slice(0, 2).toUpperCase()}
