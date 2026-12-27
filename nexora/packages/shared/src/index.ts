@@ -8,3 +8,4 @@ export * from "./gamification.js";
 export * from "./plans.js";
 export * from "./tutorModels.js";
 export * from "./aile.js";
+export * from "./quizLab.js";

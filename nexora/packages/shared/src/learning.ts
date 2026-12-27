@@ -3,7 +3,7 @@ import { z } from "zod";
 export const LEARNING_CATEGORIES = ["academic", "programming", "technology", "business", "entrepreneurship", "languages", "professional_skills"] as const;
 export type LearningCategory = (typeof LEARNING_CATEGORIES)[number];
 
-export const QUESTION_TYPES = ["multiple_choice", "true_false", "fill_blank", "matching", "written"] as const;
+export const QUESTION_TYPES = ["multiple_choice", "true_false", "multi_select", "fill_blank", "matching", "written"] as const;
 export type QuestionType = (typeof QUESTION_TYPES)[number];
 
 export const DIFFICULTIES = ["easy", "medium", "hard"] as const;
@@ -70,6 +70,12 @@ export function markAnswers(questions: StoredQuestion[], answers: Record<string,
     let correct = false;
     if (q.type === "multiple_choice" || q.type === "true_false") {
       correct = String(raw) === String(q.correctAnswer);
+    } else if (q.type === "multi_select") {
+      // Correctness is by set, never by order: every expected option and nothing else.
+      const expected = Array.isArray(q.correctAnswer) ? q.correctAnswer : [q.correctAnswer];
+      correct = Array.isArray(raw)
+        && new Set(raw.map((value) => String(value).trim().toLowerCase())).size === new Set(expected.map((value) => String(value).trim().toLowerCase())).size
+        && expected.every((value) => (raw as unknown[]).some((given) => String(given).trim().toLowerCase() === String(value).trim().toLowerCase()));
     } else if (q.type === "fill_blank") {
       const accepted = Array.isArray(q.correctAnswer) ? q.correctAnswer : [q.correctAnswer];
       correct = accepted.some((a) => String(raw ?? "").trim().toLowerCase() === String(a).trim().toLowerCase());

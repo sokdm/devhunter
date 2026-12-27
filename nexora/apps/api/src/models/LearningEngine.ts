@@ -109,6 +109,8 @@ export interface ITutorDailyCounter {
   quizSubmissions: number;
   /** Deep-reasoning explanations used inside the current reasoning window. */
   reasoning: number;
+  /** AI quiz builds started today (the metered, expensive quiz-lab action). */
+  quizGenerations: number;
 }
 
 const counterSchema = new Schema<ITutorDailyCounter>(
@@ -118,6 +120,7 @@ const counterSchema = new Schema<ITutorDailyCounter>(
     visualLessons: { type: Number, default: 0 },
     quizSubmissions: { type: Number, default: 0 },
     reasoning: { type: Number, default: 0 },
+    quizGenerations: { type: Number, default: 0 },
   },
   { timestamps: true, versionKey: false },
 );

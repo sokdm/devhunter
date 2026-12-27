@@ -128,6 +128,45 @@ export const adminLearningApi = {
   createExam: (body: unknown) => request("/exams", { method: "POST", body: JSON.stringify(body) }),
 };
 
+export interface BankQuestion {
+  id: string; subject: string; topic: string; classLevel?: string; difficulty: string; type: string; stem: string;
+  options: string[]; correctAnswer: string | string[]; explanation?: string;
+  status: "draft" | "published" | "flagged" | "rejected";
+  quality?: { score: number; checks: string[]; flags: string[]; verifiedBy?: string };
+  served: number; correctServed: number; createdAt?: string;
+}
+
+export interface BankStats {
+  totals: { generated: number; published: number; drafts: number; flagged: number; generatedLast24h: number };
+  subjects: { subject: string; published: number; draft: number; flagged: number }[];
+  calibration: { served: number; correct: number; accuracy: number };
+  generations: { id: string; subject: string; topic: string; difficulty: string; requested: number; generated: number; rejected: number; model?: string; durationMs: number; source: string; at?: string }[];
+}
+
+export interface QuizAnalytics {
+  totals: { attempts: number; attemptsLast7d: number; averagePercentage: number; dailyParticipantsToday: number; dailyStartedToday: number };
+  strongestTopics: { subject: string; topic: string; accuracy: number; attempts: number }[];
+  weakestTopics: { subject: string; topic: string; accuracy: number; attempts: number }[];
+}
+
+/** Quiz bank monitoring + moderation. Admins never author questions by hand. */
+export const adminQuizApi = {
+  stats: () => request<BankStats>("/admin/quizzes/stats"),
+  analytics: () => request<QuizAnalytics>("/admin/quizzes/analytics"),
+  questions: (params: { status?: string; q?: string; page?: number; limit?: number } = {}) => {
+    const search = new URLSearchParams();
+    search.set("status", params.status ?? "all");
+    if (params.q) search.set("q", params.q);
+    search.set("page", String(params.page ?? 1));
+    search.set("limit", String(params.limit ?? 20));
+    return requestPage<BankQuestion>(`/admin/quizzes/questions?${search.toString()}`);
+  },
+  moderate: (id: string, action: "approve" | "flag" | "reject") =>
+    request<{ id: string; status: string }>(`/admin/quizzes/questions/${id}`, { method: "PATCH", body: JSON.stringify({ action }) }),
+  expand: (body: { subject: string; topic: string; classLevel?: string; difficulty?: string; count?: number }) =>
+    request<{ prepared: number; generated: number; reused: number; rejected: number; model?: string }>("/admin/quizzes/bank/expand", { method: "POST", body: JSON.stringify(body) }),
+};
+
 export interface AdminEvent { id: string; title: string; subject: string; status: string; startsAt: string; endsAt: string; description?: string }
 export const adminEventsApi = {
   list: () => request<{ competitions: AdminEvent[] }>("/admin/events"),

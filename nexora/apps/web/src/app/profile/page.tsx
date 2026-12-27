@@ -109,8 +109,8 @@ export default function ProfilePage() {
                   <p className="text-sm text-ink-700/70 dark:text-mist-200">@{user.username} · {user.country ?? "Country hidden"} · {user.preferredLanguage ?? "en"}</p>
                   <div className="mt-2 flex flex-wrap gap-2">
                     <Badge tone="brand">Level {user.level} · {user.levelName}</Badge>
-                    <Badge tone="amber">{user.totalXp.toLocaleString()} XP</Badge>
-                    <Badge tone="neutral">🔥 {user.currentStreak} day streak</Badge>
+                    <Badge tone="amber">{(Number(user.totalXp) || 0).toLocaleString()} XP</Badge>
+                    <Badge tone="neutral">🔥 {Number(user.currentStreak) || 0} day streak</Badge>
                     <Badge tone={user.emailVerified ? "green" : "amber"}>{user.emailVerified ? "Email verified" : "Email unverified"}</Badge>
                     <Badge tone="neutral">{user.role}</Badge>
                   </div>
@@ -120,7 +120,7 @@ export default function ProfilePage() {
                 <div><p className="text-sm font-semibold">Subjects</p><p className="mt-1 text-sm text-ink-700/80 dark:text-mist-200">{user.subjectsOfInterest?.join(", ") || "Not set yet"}</p></div>
                 <div><p className="text-sm font-semibold">Goals</p><p className="mt-1 text-sm text-ink-700/80 dark:text-mist-200">{user.learningGoals?.join(", ") || "Not set yet"}</p></div>
               </div>
-              <div className="mt-5"><ProgressBar value={user.totalXp % 1000} max={1000} label="Progress toward the next XP milestone" /></div>
+              <div className="mt-5"><ProgressBar value={(Number(user.totalXp) || 0) % 1000} max={1000} label="Progress toward the next XP milestone" /></div>
             </Card>
             <RecognitionCard />
 

@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * the ElevenLabs-first voice path, because a silent tutor was the reported bug.
  */
 const env = (await import("../src/config/env.js")).default;
-const { completeChat, configuredProviders, providerForModel, streamChat } = await import("../src/services/aiProvider.js");
+const { completeChat, configuredProviders, providerForModel, streamChat, toOpenRouterModel } = await import("../src/services/aiProvider.js");
 const { synthesizeTutorSpeech } = await import("../src/services/aiTutorService.js");
 
 const original = { ...env };
@@ -43,6 +43,24 @@ describe("provider configuration", () => {
     expect(providerForModel("google/gemini-2.0-flash-001")).toBe("gemini");
     expect(providerForModel("gpt-4o-mini")).toBe("openai");
     expect(providerForModel("qwen/qwen-2.5-7b-instruct")).toBe("openrouter");
+  });
+
+  it("runs Gemini models on the OpenRouter key alone", () => {
+    // OpenRouter lists Google models as google/<model>, so no Gemini key is needed.
+    expect(toOpenRouterModel("gemini-2.5-flash")).toBe("google/gemini-2.5-flash");
+    expect(toOpenRouterModel("google/gemini-2.5-pro")).toBe("google/gemini-2.5-pro");
+  });
+
+  it("asks OpenRouter for a Gemini model when only that key exists", async () => {
+    env.OPENROUTER_API_KEY = "o";
+    fetchMock.mockResolvedValueOnce(ok({ choices: [{ message: { content: "Cells divide by mitosis." } }] }));
+
+    const result = await completeChat({ model: "google/gemini-2.5-flash", messages: [{ role: "user", content: "How do cells divide?" }] });
+
+    expect(result.provider).toBe("openrouter");
+    expect(String(fetchMock.mock.calls[0][0])).toContain("openrouter.ai");
+    const body = JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body));
+    expect(body.model).toBe("google/gemini-2.5-flash");
   });
 
   it("fails clearly when no key is configured", async () => {
