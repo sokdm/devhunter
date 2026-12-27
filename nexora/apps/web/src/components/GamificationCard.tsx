@@ -4,10 +4,14 @@ import Link from "next/link";
 import { Card, Badge, ProgressBar, Button } from "@/components/ui";
 import { gamificationApi } from "@/lib/gamification";
 import { Flame, Trophy, Crown, Swords } from "lucide-react";
+import { describeRequestFailure } from "@/lib/api";
 
 export default function GamificationCard() {
   const [summary, setSummary] = useState<any>(null);
   const [missions, setMissions] = useState<any>(null);
+  const [claiming, setClaiming] = useState<string | null>(null);
+  const [claimError, setClaimError] = useState("");
+  const [claimNotice, setClaimNotice] = useState("");
 
   useEffect(() => {
     gamificationApi.summary().then(setSummary).catch(() => {});
@@ -15,8 +19,14 @@ export default function GamificationCard() {
   }, []);
 
   const claim = async (missionId: string) => {
-    try { await gamificationApi.claimMission(missionId); setMissions(await gamificationApi.missions()); setSummary(await gamificationApi.summary()); }
-    catch { /* mission may already be claimed */ }
+    setClaiming(missionId); setClaimError(""); setClaimNotice("");
+    try {
+      const result = await gamificationApi.claimMission(missionId) as { xpAwarded?: number; alreadyClaimed?: boolean };
+      setClaimNotice(result.alreadyClaimed ? "This reward was already claimed." : `+${result.xpAwarded ?? 0} XP added to your account.`);
+      const [nextMissions, nextSummary] = await Promise.all([gamificationApi.missions(), gamificationApi.summary()]);
+      setMissions(nextMissions); setSummary(nextSummary);
+    } catch (error) { setClaimError(describeRequestFailure(error, "That reward could not be claimed. Please try again.")); }
+    finally { setClaiming(null); }
   };
 
   if (!summary) return null;
@@ -44,13 +54,15 @@ export default function GamificationCard() {
       </Card>
       <Card>
         <p className="flex items-center gap-2 font-bold"><Flame size={18} /> Daily missions <span className="text-xs font-medium text-ink-700/60 dark:text-mist-200">({missions?.dayKey})</span></p>
+        {claimError && <p role="alert" className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-950/50 dark:text-red-200">{claimError}</p>}
+        {claimNotice && <p role="status" className="mt-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">{claimNotice}</p>}
         {!missions ? <p className="mt-2 text-sm text-ink-700/70 dark:text-mist-200">Loading…</p> : missions.missions.map((m: any) => (
           <div key={m.id} className="mt-3 flex items-center gap-3">
             <div className="flex-1">
               <p className="text-sm font-semibold">{m.title} <span className="font-normal text-ink-700/60 dark:text-mist-200">+{m.xp} XP</span></p>
               <ProgressBar value={m.progress} max={m.target} />
             </div>
-            {m.completed && !m.claimed && <Button onClick={() => claim(m.id)}>Claim</Button>}
+            {m.completed && !m.claimed && <Button disabled={claiming === m.id} onClick={() => void claim(m.id)}>{claiming === m.id ? "Claiming…" : "Claim"}</Button>}
             {m.claimed && <Badge tone="green">Done</Badge>}
           </div>
         ))}

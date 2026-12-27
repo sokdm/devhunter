@@ -19,7 +19,11 @@ export async function recordActivity(userId: string): Promise<{ currentStreak: n
     { upsert: true, new: true },
   );
   const next = computeStreakTransition(doc.lastActiveDay || null, doc.currentStreak, todayKey);
-  if (!next.changed) return { currentStreak: doc.currentStreak, longestStreak: doc.longestStreak, changed: false };
+  if (!next.changed) {
+    // Repair the legacy user-level value as users return after this deployment.
+    await User.updateOne({ _id: userId }, { $set: { currentStreak: doc.currentStreak } });
+    return { currentStreak: doc.currentStreak, longestStreak: doc.longestStreak, changed: false };
+  }
   const longest = Math.max(doc.longestStreak, next.currentStreak);
   doc.currentStreak = next.currentStreak;
   doc.longestStreak = longest;
@@ -27,6 +31,9 @@ export async function recordActivity(userId: string): Promise<{ currentStreak: n
   doc.timeZone = timeZone;
   if (!doc.history.includes(todayKey)) doc.history.push(todayKey);
   await doc.save();
+  // User.currentStreak is the denormalized value consumed by the sidebar,
+  // profiles and leaderboards. Keep it in sync with the canonical Streak row.
+  await User.updateOne({ _id: userId }, { $set: { currentStreak: next.currentStreak } });
   if (next.currentStreak > 0 && next.currentStreak % 7 === 0) {
     void notify(userId, "community_update", `${next.currentStreak}-day streak!`, "Keep the momentum going — one small learning step each day.", { link: "/dashboard", entityType: "streak", entityId: todayKey });
   }
@@ -36,5 +43,7 @@ export async function recordActivity(userId: string): Promise<{ currentStreak: n
 
 export async function getMyStreak(userId: string) {
   const doc = await Streak.findOne({ user: userId }).lean();
-  return doc ?? { user: userId, currentStreak: 0, longestStreak: 0, lastActiveDay: "", history: [] };
+  if (doc) return doc;
+  const user = await User.findById(userId).select("currentStreak").lean();
+  return { user: userId, currentStreak: user?.currentStreak ?? 0, longestStreak: user?.currentStreak ?? 0, lastActiveDay: "", history: [] };
 }

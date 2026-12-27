@@ -44,7 +44,7 @@ export default function DiscoverPage() {
             <ul className="mt-3 divide-y divide-mist-100 dark:divide-ink-800">
               {students.map((s) => (
                 <li key={s.id} className="flex items-center gap-3 py-3">
-                  <Avatar name={s.displayName} src={s.avatar ?? undefined} size={40} />
+                  <Link href={`/students/${s.id}`} aria-label={`Open ${s.displayName}'s profile`} className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"><Avatar name={s.displayName} src={s.avatar ?? undefined} size={40} /></Link>
                   <span className="min-w-0 flex-1">
                     <Link href={`/students/${s.id}`} className="flex items-center gap-1.5 truncate font-semibold hover:underline">
                       {s.displayName}
@@ -53,7 +53,12 @@ export default function DiscoverPage() {
                     <span className="text-xs text-ink-700/60 dark:text-mist-200">@{s.username} · Level {s.level} · {s.xp} XP · streak {s.streak}{s.country ? ` · ${s.country}` : ""}</span>
                     {(s.interests ?? []).length > 0 && <span className="mt-1 flex flex-wrap gap-1">{s.interests.map((i: string) => <Badge key={i} tone="neutral">{i}</Badge>)}</span>}
                   </span>
-                  <Button variant="ghost" onClick={async () => { await communityApi.sendFriendRequest(s.username).catch((e) => setError(e.message)); }}>Add friend</Button>
+                  <Button variant="ghost" className="shrink-0 px-3 sm:px-5" onClick={async (event) => {
+                    const button = event.currentTarget;
+                    button.disabled = true;
+                    try { await communityApi.sendFriendRequest(s.username); button.textContent = "Request sent"; }
+                    catch (cause) { button.disabled = false; setError(describeRequestFailure(cause, "Friend request could not be sent.")); }
+                  }}>Add friend</Button>
                 </li>
               ))}
             </ul>

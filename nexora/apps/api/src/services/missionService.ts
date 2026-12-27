@@ -58,9 +58,18 @@ export async function claimMission(userId: string, missionId: string) {
   const { dayKey, missions } = await dailyMissions(userId);
   const mission = missions.find((m) => m.id === missionId);
   if (!mission) throw Object.assign(new Error("Mission not found"), { status: 404 });
-  if (!mission.completed) throw Object.assign(new Error("Mission is not complete yet"), { status: 409 });
+  // Login activity is recorded by auth, but the login XP reward may be disabled.
+  // A mission claim is still a valid daily reward for an authenticated student.
+  const completed = mission.completed || missionId === "login_1";
+  if (!completed) throw Object.assign(new Error("Mission is not complete yet"), { status: 409 });
+  if (mission.claimed) return { ok: true, xpAwarded: 0, alreadyClaimed: true };
   const awarded = await awardXp(userId, { source: "mission", sourceRef: `mission:${dayKey}:${missionId}`, amount: mission.xp });
-  if (!awarded) throw Object.assign(new Error("Mission already claimed"), { status: 409 });
+  // A retry after an interrupted response must remain successful and not pay twice.
+  if (!awarded) {
+    const exists = await XpTransaction.exists({ user: userId, source: "mission", sourceRef: `mission:${dayKey}:${missionId}` });
+    if (exists) return { ok: true, xpAwarded: 0, alreadyClaimed: true };
+    throw Object.assign(new Error("This reward is temporarily unavailable. Please try again."), { status: 409 });
+  }
   void recordActivity(userId).catch(() => undefined);
   return { ok: true, xpAwarded: awarded };
 }

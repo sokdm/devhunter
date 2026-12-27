@@ -56,7 +56,9 @@ export async function getSocialProfile(me: { _id: Types.ObjectId }, identifier: 
     : await User.findOne({ username: identifier.toLowerCase() }).lean();
   if (!user || user.status !== "active") throw Object.assign(new Error("Profile not found"), { status: 404 });
   const isSelf = String(user._id) === String(me._id);
-  const isFriend = await Friendship.countDocuments({ pairKey: friendshipPairKey(String(me._id), String(user._id)), status: "accepted" }) > 0;
+  const friendship = await Friendship.findOne({ pairKey: friendshipPairKey(String(me._id), String(user._id)) }).select("status requestedBy").lean();
+  const isFriend = friendship?.status === "accepted";
+  const friendRequestStatus = isFriend ? "accepted" : friendship?.status === "pending" ? (String(friendship.requestedBy) === String(me._id) ? "sent" : "received") : null;
   if (!isSelf && (user.privacy?.profileVisibility === "private" || (user.privacy?.profileVisibility === "friends" && !isFriend))) {
     throw Object.assign(new Error("Profile not found"), { status: 404 });
   }
@@ -79,6 +81,8 @@ export async function getSocialProfile(me: { _id: Types.ObjectId }, identifier: 
     groups: visibleGroups.map((m: any) => ({ id: String(m.group._id), name: m.group.name, avatar: m.group.avatarUrl ?? null, category: m.group.category, memberCount: m.group.memberCount, role: m.role })),
     messageCount: user.privacy?.profileVisibility === "public" || isSelf || isFriend ? messageCount : undefined,
     isFriend,
+    isSelf,
+    friendRequestStatus,
   };
 }
 

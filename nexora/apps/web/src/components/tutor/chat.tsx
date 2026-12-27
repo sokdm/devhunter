@@ -671,7 +671,7 @@ export function TutorChat() {
   const hasMessages = messages.length > 0;
 
   return (
-    <div className="flex h-full min-h-0 flex-col md:-mx-6 md:-my-6 md:h-[calc(100dvh-8.5rem)] md:py-0">
+    <div className="flex h-full min-h-[calc(100dvh-var(--app-nav,0px)-4rem)] min-w-0 flex-col md:-mx-6 md:-my-6 md:h-[calc(100dvh-8.5rem)] md:min-h-0 md:py-0">
       {/* Top bar */}
       <div className="flex shrink-0 items-center gap-2 border-b border-mist-200 bg-white/80 px-3 py-2 backdrop-blur dark:border-ink-700 dark:bg-ink-950/80 sm:px-4">
         <button type="button" onClick={() => setShowRail(true)} aria-label="Open conversations" className="rounded-lg p-2 text-ink-700 hover:bg-mist-100 dark:text-mist-200 dark:hover:bg-ink-800 lg:hidden">
@@ -796,7 +796,7 @@ export function TutorChat() {
         </div>
       )}
 
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 min-w-0 flex-1">
         {/* Conversation rail */}
         <aside className={`${showRail ? "fixed inset-0 z-50 flex" : "hidden"} lg:static lg:z-auto lg:flex lg:w-64 lg:shrink-0`} aria-label="Conversations">
           {showRail && <button type="button" aria-label="Close conversations" onClick={() => setShowRail(false)} className="absolute inset-0 bg-ink-950/50 lg:hidden" />}

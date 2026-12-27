@@ -54,7 +54,7 @@ export default function DashboardPage() {
               <p className="text-sm text-ink-700/75 dark:text-mist-200">{data ? isDemo ? "Demo preview data." : "Here is your day at a glance." : "Your learning progress will appear here."}</p>
             </div>
           </div>
-          <Button href="/dashboard" variant="secondary"><Bot size={17} /> Ask the AI tutor</Button>
+          <Button href="/tutor" variant="secondary" className="w-full sm:w-auto"><Bot size={17} /> Ask the AI tutor</Button>
         </div>
 
         {loginReward > 0 && (

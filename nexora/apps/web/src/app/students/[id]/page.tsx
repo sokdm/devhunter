@@ -6,13 +6,27 @@ import { AppShell } from "@/components/layout";
 import { Avatar, Badge, Button, Card, EmptyState } from "@/components/ui";
 import { communityApi } from "@/lib/community";
 import { BadgeCheck, Flame, MapPin, Trophy, Users } from "lucide-react";
+import { describeRequestFailure } from "@/lib/api";
 
 export default function SocialProfilePage() {
   const { id } = useParams<{ id: string }>();
   const [data, setData] = useState<any>(null);
   const [error, setError] = useState("");
+  const [friendState, setFriendState] = useState<"idle" | "sending" | "sent">("idle");
 
-  useEffect(() => { communityApi.socialProfile(id).then(setData).catch((e) => setError(e.message)); }, [id]);
+  useEffect(() => { communityApi.socialProfile(id).then(setData).catch((e) => setError(describeRequestFailure(e, "This profile could not be loaded."))); }, [id]);
+
+  async function addFriend() {
+    setError(""); setFriendState("sending");
+    try {
+      const result = await communityApi.sendFriendRequest(u.username) as { status?: string };
+      if (result.status === "accepted") setData((current: any) => ({ ...current, isFriend: true }));
+      else setFriendState("sent");
+    } catch (cause) {
+      setFriendState("idle");
+      setError(describeRequestFailure(cause, "Friend request could not be sent."));
+    }
+  }
 
   if (!data) return <AppShell>{error ? <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-200">{error}</p> : <p className="text-sm text-ink-700/70 dark:text-mist-200">Loading profile…</p>}</AppShell>;
   const u = data.user;
@@ -30,11 +44,13 @@ export default function SocialProfilePage() {
             <p className="text-sm text-ink-700/70 dark:text-mist-200">@{u.username}{u.country ? <> · <span className="inline-flex items-center gap-1"><MapPin size={13} /> {u.country}</span></> : null}{u.academicLevel ? ` · ${u.academicLevel}` : ""}</p>
             {u.bio && <p className="mt-2 text-sm">{u.bio}</p>}
           </div>
-          <div className="flex gap-2">
-            {!data.isFriend && <Button onClick={async () => { await communityApi.sendFriendRequest(u.username).catch((e) => setError(e.message)); }}>Add friend</Button>}
+          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+            {!data.isFriend && !data.isSelf && data.friendRequestStatus === "received" && <Badge tone="amber">Request received · check Friends</Badge>}
+            {!data.isFriend && !data.isSelf && data.friendRequestStatus !== "received" && <Button disabled={friendState !== "idle" || data.friendRequestStatus === "sent"} onClick={() => void addFriend()}>{friendState === "sending" ? "Sending…" : friendState === "sent" || data.friendRequestStatus === "sent" ? "Request sent" : "Add friend"}</Button>}
             {data.isFriend && <Badge tone="green">Friends</Badge>}
           </div>
         </div>
+        {error && <p role="alert" className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-200">{error}</p>}
         <div className="mt-5 grid gap-3 sm:grid-cols-4">
           <div className="rounded-xl bg-mist-50 p-3 dark:bg-ink-800"><p className="flex items-center gap-1 text-xs font-bold uppercase text-ink-700/60 dark:text-mist-200"><Trophy size={12} /> Level {u.level}</p><p className="text-lg font-bold">{u.xp} XP</p></div>
           <div className="rounded-xl bg-mist-50 p-3 dark:bg-ink-800"><p className="flex items-center gap-1 text-xs font-bold uppercase text-ink-700/60 dark:text-mist-200"><Flame size={12} /> Streak</p><p className="text-lg font-bold">{u.streak} days</p></div>
