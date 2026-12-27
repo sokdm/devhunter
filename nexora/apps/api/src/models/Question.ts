@@ -32,7 +32,7 @@ const schema = new Schema<IQuestion>(
     lesson: { type: Schema.Types.ObjectId, ref: "Lesson" },
     status: { type: String, enum: ["draft", "published", "flagged", "rejected"], default: "draft", index: true },
     classLevel: { type: String, trim: true, maxlength: 40, index: true },
-    fingerprint: { type: String, index: true },
+    fingerprint: { type: String },
     quality: { type: qualitySchema, default: undefined },
     aiModel: { type: String },
     served: { type: Number, default: 0, min: 0 },

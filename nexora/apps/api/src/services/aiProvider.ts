@@ -325,22 +325,114 @@ export interface GeneratedImage {
  * invent a URL, so the picture is generated here, stored through the media
  * service and then attached to the lesson.
  *
+ * Two routes, cheapest first:
+ *  1. OpenRouter chat completions with `modalities: ["image","text"]`, which
+ *     works on OPENROUTER_API_KEY alone (the key the tutor already uses).
+ *  2. Direct Gemini `generateContent` when GEMINI_API_KEY is present.
+ *
  * Throws a descriptive error when no image model is configured; callers treat
  * that as "keep the built-in diagram".
  */
-export async function generateImage(prompt: string, options: { model?: string; signal?: AbortSignal } = {}): Promise<GeneratedImage> {
-  const model = (options.model || env.GEMINI_IMAGE_MODEL || "").trim();
-  if (!env.GEMINI_API_KEY) throw serviceUnavailable("Image generation needs GEMINI_API_KEY in the API environment.");
-  if (!model) throw serviceUnavailable("Image generation is switched off (GEMINI_IMAGE_MODEL is empty).");
+export interface ImageOptions {
+  /** Model id; `google/...` for OpenRouter, bare id for the Gemini API. */
+  model?: string;
+  /** Optional crop hint, e.g. "4:3". Ignored by the direct Gemini route. */
+  aspectRatio?: string;
+  signal?: AbortSignal;
+}
 
-  const res = await fetch(geminiUrl(model), {
+export async function generateImage(prompt: string, options: ImageOptions = {}): Promise<GeneratedImage> {
+  const model = (options.model || env.GEMINI_IMAGE_MODEL || "").trim();
+  if (!model) throw serviceUnavailable("Image generation is switched off (GEMINI_IMAGE_MODEL is empty).");
+  if (!env.OPENROUTER_API_KEY && !env.GEMINI_API_KEY) {
+    throw serviceUnavailable("Image generation needs OPENROUTER_API_KEY (or GEMINI_API_KEY) in the API environment.");
+  }
+
+  const failures: string[] = [];
+
+  if (env.OPENROUTER_API_KEY) {
+    try {
+      return await generateImageViaOpenRouter(prompt, model, options);
+    } catch (error) {
+      if (options.signal?.aborted) throw error;
+      failures.push(error instanceof Error ? error.message : "OpenRouter image error");
+      console.warn("[image] OpenRouter failed:", error instanceof Error ? error.message : error);
+    }
+  }
+
+  if (env.GEMINI_API_KEY) {
+    try {
+      return await generateImageViaGemini(prompt, model, options.signal);
+    } catch (error) {
+      if (options.signal?.aborted) throw error;
+      failures.push(error instanceof Error ? error.message : "Gemini image error");
+    }
+  }
+
+  throw serviceUnavailable(`Image generation failed (${failures.join("; ")}).`);
+}
+
+/** `google/<id>` for OpenRouter, bare `<id>` for the Gemini API. */
+function imageModelFor(provider: "openrouter" | "gemini", model: string): string {
+  const bare = model.replace(/^google\//, "");
+  return provider === "openrouter" ? `google/${bare}` : bare;
+}
+
+async function generateImageViaOpenRouter(prompt: string, model: string, options: ImageOptions): Promise<GeneratedImage> {
+  const target = imageModelFor("openrouter", model);
+  const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+    headers: {
+      Authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
+      "Content-Type": "application/json",
+      "X-Title": "Nexora Lesson Illustration",
+    },
+    body: JSON.stringify({
+      model: target,
+      messages: [{ role: "user", content: prompt }],
+      modalities: ["image", "text"],
+      ...(options.aspectRatio ? { image_config: { aspect_ratio: options.aspectRatio } } : {}),
+    }),
+    signal: options.signal,
+  });
+  const json = (await res.json().catch(() => ({}))) as {
+    choices?: {
+      message?: {
+        images?: { image_url?: { url?: string }; imageUrl?: { url?: string } }[];
+        content?: string | { type?: string; image_url?: { url?: string } }[];
+      };
+    }[];
+    error?: { message?: string };
+  };
+  if (!res.ok) throw new Error(json.error?.message ?? `OpenRouter returned ${res.status}`);
+
+  const message = json.choices?.[0]?.message;
+  const dataUrls: string[] = [];
+  for (const image of message?.images ?? []) {
+    const url = image.image_url?.url ?? image.imageUrl?.url;
+    if (url?.startsWith("data:image/")) dataUrls.push(url);
+  }
+  if (!dataUrls.length && Array.isArray(message?.content)) {
+    for (const part of message.content) {
+      if (part.image_url?.url?.startsWith("data:image/")) dataUrls.push(part.image_url.url);
+    }
+  }
+  if (!dataUrls.length) throw new Error("OpenRouter returned no image (the model may have refused the prompt)");
+  const dataUrl = dataUrls[0];
+  const mimeType = /^data:([^;]+)/.exec(dataUrl)?.[1]?.toLowerCase() ?? "image/png";
+  return { dataUrl, mimeType, model: target };
+}
+
+async function generateImageViaGemini(prompt: string, model: string, signal?: AbortSignal): Promise<GeneratedImage> {
+  const target = imageModelFor("gemini", model);
+  const res = await fetch(geminiUrl(target), {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY ?? "" },
     body: JSON.stringify({
       contents: [{ role: "user", parts: [{ text: prompt }] }],
       generationConfig: { responseModalities: ["IMAGE"], temperature: 0.6 },
     }),
-    signal: options.signal,
+    signal,
   });
   const json = (await res.json().catch(() => ({}))) as {
     candidates?: { content?: { parts?: { inlineData?: { mimeType?: string; data?: string }; inline_data?: { mime_type?: string; data?: string } }[] } }[];
@@ -352,5 +444,5 @@ export async function generateImage(prompt: string, options: { model?: string; s
   const imagePart = parts.map((part) => part.inlineData ?? part.inline_data).find((data) => data?.data);
   if (!imagePart?.data) throw new Error("Gemini image model returned no image");
   const mimeType = (("mimeType" in imagePart ? imagePart.mimeType : undefined) ?? ("mime_type" in imagePart ? imagePart.mime_type : undefined) ?? "image/png").toLowerCase();
-  return { dataUrl: `data:${mimeType};base64,${imagePart.data}`, mimeType, model };
+  return { dataUrl: `data:${mimeType};base64,${imagePart.data}`, mimeType, model: target };
 }

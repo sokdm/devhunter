@@ -79,9 +79,9 @@ The frontends need the API's URL, so create the API first.
    | `ELEVENLABS_API_KEY` | Optional — only a fallback if OpenRouter speech fails |
    | `ELEVENLABS_VOICE_ID` | Optional — default `21m00Tcm4TlvDq8ikWAM` |
    | `ELEVENLABS_MODEL` | Optional — default `eleven_turbo_v2_5` |
-   | `GEMINI_API_KEY` | Optional — Gemini Flash answers lessons and draws illustrations (§7) |
+   | `GEMINI_API_KEY` | Optional — only a direct-Google fallback; every Gemini model is already reachable through `OPENROUTER_API_KEY` |
    | `GEMINI_MODEL` | Optional — default `gemini-2.5-flash` |
-   | `GEMINI_IMAGE_MODEL` | Optional — default `gemini-2.5-flash-image`; empty string disables generated pictures |
+   | `GEMINI_IMAGE_MODEL` | Optional — default `google/gemini-2.5-flash-image` (drawn through OpenRouter; an empty string disables generated pictures) |
    | `TUTOR_IMAGE_GENERATION` | Optional — `paid` (default), `all`, or `off` |
    | `QUIZ_AI_MODEL` | Optional — model that writes quiz questions, default `google/gemini-2.5-flash-lite` |
    | `QUIZ_VERIFIER_MODEL` | Optional — second pass that verifies answers and explanations |
@@ -206,12 +206,16 @@ works without it.
    (including Free) receives them. If a model returns prose only, the API makes
    one extra call to add the visual blocks.
 7. **Lesson illustrations.** When a lesson asks for a picture, a Gemini image
-   model (`GEMINI_IMAGE_MODEL`, default `gemini-2.5-flash-image`) draws it and
-   the API stores it on Cloudinary, because the lesson format forbids a model
-   from inventing an image URL. One picture per lesson. `TUTOR_IMAGE_GENERATION`
+   model (`GEMINI_IMAGE_MODEL`, default `google/gemini-2.5-flash-image`) draws
+   it through **OpenRouter's chat-completions endpoint** (`modalities:
+   ["image","text"]`), so `OPENROUTER_API_KEY` alone covers chat, voice, quiz
+   generation *and* pictures — `GEMINI_API_KEY` is no longer required. A direct
+   Gemini key, if present, is only tried when OpenRouter returns no image. The
+   API then stores the picture on Cloudinary, because the lesson format forbids a
+   model from inventing an image URL. One picture per lesson. `TUTOR_IMAGE_GENERATION`
    decides who gets them: `paid` (default — Go and above), `all`, or `off`.
-   Missing keys, no Cloudinary account or a refused prompt all leave the lesson
-   on its built-in diagram, so an illustration can never fail a lesson.
+   No image key at all, no Cloudinary account or a refused prompt all leave the
+   lesson on its built-in diagram, so an illustration can never fail a lesson.
 8. **Quiz lab.** Students build quizzes on demand (class/level, subject, topic,
    difficulty, formats, count, timed or not). The API answers from the approved
    question bank first; only the shortfall is written by `QUIZ_AI_MODEL`, then a

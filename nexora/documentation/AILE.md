@@ -118,7 +118,13 @@ Enforcement (all server-side):
 
 ## 9. Known limitations
 
-- **AI illustration generation** is not wired to an image model: the engine renders described SVG fallbacks instead of fabricating URLs. Add an image provider and store URLs in the `image` block to enable real illustrations.
+- **AI illustration generation** is wired to an image model through OpenRouter
+  (`modalities: ["image","text"]`, model `GEMINI_IMAGE_MODEL`), so the same
+  `OPENROUTER_API_KEY` covers text, voice and pictures; a direct Gemini key is
+  only a fallback. The API uploads the returned bytes to Cloudinary and stores
+  the resulting `https` URL in the `image` block. When no key, no Cloudinary
+  account or a refused prompt stops the drawing, the described SVG fallback is
+  shown instead — a model still never invents a URL.
 - **PDF/DOCX uploads** are rejected (no parser); text/markdown/CSV/JSON and images are supported.
 - **Billing**: there is no checkout; plan assignment is administrative until a billing provider is connected. No prices are stored in this repository.
 - Narration uses the existing OpenRouter TTS endpoint and is capped at 900 characters per request.

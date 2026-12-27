@@ -35,7 +35,10 @@ beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
   fetchMock.mockReset();
   upload.mockReset();
+  // Default to the direct Gemini route here; the OpenRouter route has its own
+  // tests below.
   env.GEMINI_API_KEY = "g";
+  env.OPENROUTER_API_KEY = undefined;
   env.GEMINI_IMAGE_MODEL = "gemini-2.5-flash-image";
   env.TUTOR_IMAGE_GENERATION = "paid";
   env.CLOUDINARY_CLOUD_NAME = "cloud";
@@ -46,6 +49,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   env.GEMINI_API_KEY = undefined;
+  env.OPENROUTER_API_KEY = undefined;
   env.CLOUDINARY_CLOUD_NAME = undefined;
   env.CLOUDINARY_API_KEY = undefined;
   env.CLOUDINARY_API_SECRET = undefined;
@@ -109,6 +113,55 @@ describe("generated lesson illustrations", () => {
     const result = await illustrateLessonBlocks(lessonWith([{ type: "image", alt: "A leaf" }]), { plan: "plus" });
     expect(result.reason).toMatch(/Cloudinary/);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("draws through OpenRouter so one key covers tutor, voice and pictures", async () => {
+    env.OPENROUTER_API_KEY = "or-key";
+    env.GEMINI_API_KEY = undefined;
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({
+        choices: [{ message: { images: [{ type: "image_url", image_url: { url: `data:image/png;base64,${PNG_BASE64}` } }] } }],
+      }), { status: 200, headers: { "content-type": "application/json" } }),
+    );
+    upload.mockResolvedValueOnce({ url: "https://res.cloudinary.com/cloud/image/upload/leaf-openrouter.png", publicId: "leaf", bytes: 100 });
+
+    const result = await illustrateLessonBlocks(lessonWith([{ type: "image", alt: "A leaf", description: "Sunlight entering a chloroplast" }]), { plan: "pro" });
+
+    expect(result.illustrationUrl).toBe("https://res.cloudinary.com/cloud/image/upload/leaf-openrouter.png");
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toContain("openrouter.ai/api/v1/chat/completions");
+    expect((init as RequestInit).headers).toMatchObject({ Authorization: "Bearer or-key" });
+    const body = JSON.parse(String((init as RequestInit).body));
+    expect(body.model).toBe("google/gemini-2.5-flash-image");
+    expect(body.modalities).toEqual(["image", "text"]);
+    expect(body.image_config).toEqual({ aspect_ratio: "4:3" });
+    expect(upload).toHaveBeenCalledWith(expect.stringContaining(`data:image/png;base64,${PNG_BASE64}`), "lessons");
+  });
+
+  it("falls back to a direct Gemini key when OpenRouter returns no image", async () => {
+    env.OPENROUTER_API_KEY = "or-key";
+    env.GEMINI_API_KEY = "g";
+    fetchMock
+      .mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ message: { content: "I cannot draw that." } }] }), { status: 200, headers: { "content-type": "application/json" } }))
+      .mockResolvedValueOnce(geminiImageResponse());
+    upload.mockResolvedValueOnce({ url: "https://res.cloudinary.com/cloud/image/upload/leaf-fallback.png", publicId: "leaf", bytes: 100 });
+
+    const result = await illustrateLessonBlocks(lessonWith([{ type: "image", alt: "A leaf" }]), { plan: "pro" });
+
+    expect(result.illustrationUrl).toContain("leaf-fallback");
+    expect(String(fetchMock.mock.calls[0][0])).toContain("openrouter.ai");
+    expect(String(fetchMock.mock.calls[1][0])).toContain("generativelanguage.googleapis.com");
+  });
+
+  it("needs no Gemini key at all when OpenRouter is configured", async () => {
+    env.OPENROUTER_API_KEY = "or-key";
+    env.GEMINI_API_KEY = undefined;
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({
+      choices: [{ message: { images: [{ image_url: { url: `data:image/png;base64,${PNG_BASE64}` } }] } }],
+    }), { status: 200, headers: { "content-type": "application/json" } }));
+    upload.mockResolvedValueOnce({ url: "https://res.cloudinary.com/a.png", publicId: "a", bytes: 1 });
+    const result = await illustrateLessonBlocks(lessonWith([{ type: "image", alt: "A leaf" }]), { plan: "plus" });
+    expect(result.illustrationUrl).toBe("https://res.cloudinary.com/a.png");
   });
 
   it("keeps the lesson when the image model refuses", async () => {
