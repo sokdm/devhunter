@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { fetchSpeech, streamChat, transcribeAudio } from "@/lib/tutor";
-import { browserSpeak, stopSpeech } from "@/lib/speech";
+import { streamChat, transcribeAudio } from "@/lib/tutor";
+import { speakText, stopSpeech } from "@/lib/speech";
 import { TutorMascot } from "./mascot";
 import { Headphones, Loader2, Mic, MicOff, PhoneOff, Sparkles, Volume2 } from "lucide-react";
 
@@ -59,6 +59,7 @@ export default function VoiceMode({ open, conversationId, settings, onConversati
   const [reply, setReply] = useState("");
   const [muted, setMuted] = useState(false);
   const [error, setError] = useState("");
+  const [voiceQuality, setVoiceQuality] = useState<"natural" | "device">("natural");
 
   const streamRef = useRef<MediaStream | null>(null);
   const ctxRef = useRef<AudioContext | null>(null);
@@ -179,34 +180,12 @@ export default function VoiceMode({ open, conversationId, settings, onConversati
 
   const speak = useCallback(async (text: string, signal: AbortSignal) => {
     setPhase("speaking");
-    try {
-      const blob = await fetchSpeech(text);
-      if (signal.aborted) return;
-      const audio = new Audio(URL.createObjectURL(blob));
-      audioRef.current = audio;
-      await audio.play();
-      await new Promise<void>((resolve) => {
-        audio.onended = () => resolve();
-        audio.onerror = () => resolve();
-        const check = window.setInterval(() => {
-          if (signal.aborted) { clearInterval(check); audio.pause(); resolve(); }
-        }, 250);
-        audio.onended = () => { clearInterval(check); resolve(); };
-      });
-      if (!signal.aborted) {
-        URL.revokeObjectURL(audio.src);
-        startListeningRef.current();
-      }
-    } catch {
-      if (signal.aborted) return;
-      // No server voice configured or the audio could not be fetched: use the
-      // browser's own speech engine so the conversation still works hand-free.
-      const spoken = browserSpeak(text, () => { if (!signal.aborted) startListeningRef.current(); });
-      if (!spoken) {
-        setError("This device could not play the tutor's voice.");
-        startListeningRef.current();
-      }
-    }
+    const outcome = await speakText(text, { signal, onEnd: () => { if (!signal.aborted) startListeningRef.current(); } });
+    if (signal.aborted || outcome === "aborted") return;
+    setVoiceQuality(outcome === "server" ? "natural" : "device");
+    if (outcome === "none") setError("This device could not play the tutor's voice. Check its audio settings and try again.");
+    if (outcome !== "none") setError("");
+    startListeningRef.current();
   }, []);
 
   /** barge-in: the student spoke over Tessa, drop playback and take the turn */
@@ -373,7 +352,7 @@ export default function VoiceMode({ open, conversationId, settings, onConversati
         </button>
       </div>
       <p className="max-w-sm text-xs text-white/45">
-        Hands-free: speak, pause, and Tessa answers out loud. Start talking while she speaks to cut her off.
+        {voiceQuality === "natural" ? "Natural voice is on. " : "Using your device voice. "}Hands-free: speak, pause, and Tessa answers out loud. Start talking while she speaks to cut her off.
       </p>
     </div>
   );

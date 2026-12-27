@@ -44,7 +44,7 @@ export function Math({ latex, display = false }: { latex: string; display?: bool
 }
 
 const proseClasses =
-  "text-[0.9375rem] leading-relaxed text-ink-800 dark:text-mist-100 [&_p]:my-2 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0";
+  "text-[13px] leading-relaxed text-ink-800 dark:text-mist-100 sm:text-sm [&_p]:my-2 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0";
 
 export function RichText({ children, className = "" }: { children: string; className?: string }) {
   return (

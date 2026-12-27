@@ -129,11 +129,11 @@ export function LessonView({ lesson, lessonId, onFollowUp, onQuizGraded, onBookm
   const [practiceOpen, setPracticeOpen] = useState(false);
   const quizQuestionCount = quizBlocks.reduce((total, block) => total + block.publicQuiz.questions.length, 0);
   return (
-    <article className="space-y-3.5" aria-label={lesson.title}>
+    <article className="space-y-3 text-[13px] leading-relaxed sm:space-y-3.5 sm:text-sm" aria-label={lesson.title}>
       {showHeader && (
         <header className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
-            <h2 className="text-lg font-extrabold tracking-tight text-ink-900 dark:text-white">{lesson.title}</h2>
+            <h2 className="text-base font-extrabold tracking-tight text-ink-900 dark:text-white sm:text-lg">{lesson.title}</h2>
             <div className="mt-1 flex flex-wrap items-center gap-1.5">
               {lesson.subject && <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-700 dark:bg-brand-900/50 dark:text-brand-200">{lesson.subject}</span>}
               {lesson.level && <span className="rounded-full bg-mist-100 px-2 py-0.5 text-[11px] font-semibold capitalize text-ink-700 dark:bg-ink-800 dark:text-mist-200">{lesson.level}</span>}

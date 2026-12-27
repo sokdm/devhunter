@@ -875,7 +875,7 @@ export function TutorChat() {
         {/* Conversation column */}
         <div className="flex min-w-0 flex-1 flex-col bg-white dark:bg-ink-950">
           <div className="min-h-0 flex-1 overflow-y-auto">
-            <div className="mx-auto w-full max-w-3xl px-3 pb-8 pt-4 sm:px-6">
+            <div className="mx-auto w-full max-w-5xl px-3 pb-8 pt-3 text-[13px] leading-relaxed sm:px-5 sm:pt-4 sm:text-sm">
               {connection !== "ready" && connection !== "checking" && (
                 <div role="alert" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-100">
                   {connection === "signed_out" ? (
@@ -917,13 +917,13 @@ export function TutorChat() {
               {!hasMessages && (
                 <div className="py-6 sm:py-12">
                   <div className="mx-auto max-w-lg text-center">
-                    <TutorMascot size={132} className="mx-auto" />
-                    <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-ink-900 dark:text-white">What are we learning today?</h1>
-                    <p className="mx-auto mt-1.5 max-w-md text-sm text-ink-700 dark:text-mist-200">
+                    <TutorMascot size={104} className="mx-auto sm:h-[120px] sm:w-[120px]" />
+                    <h1 className="mt-2 text-xl font-extrabold tracking-tight text-ink-900 dark:text-white sm:text-2xl">What are we learning today?</h1>
+                    <p className="mx-auto mt-1.5 max-w-md text-[13px] text-ink-700 dark:text-mist-200 sm:text-sm">
                       Ask any academic question. Tessa builds a structured, visual lesson with worked examples, diagrams, simulations and a knowledge check — then stays with you for follow-ups.
                     </p>
                   </div>
-                  <div className="mx-auto mt-6 max-w-xl space-y-2">
+                  <div className="mx-auto mt-4 max-w-2xl space-y-2 sm:mt-5">
                     {[
                       { icon: BookOpen, label: "Learn something", prompt: "Explain photosynthesis for my biology exam, with a labelled diagram." },
                       { icon: Sparkles, label: "Practise with a quiz", prompt: "Give me a practice quiz on solving quadratic equations." },
@@ -1047,7 +1047,7 @@ export function TutorChat() {
 
           {/* Composer */}
           <div className="z-20 shrink-0 border-t border-mist-200 bg-white/95 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur dark:border-ink-700 dark:bg-ink-950/95 sm:px-6 md:static md:z-auto md:pb-3">
-            <div className="mx-auto w-full max-w-3xl">
+            <div className="mx-auto w-full max-w-5xl">
               {hasMessages && (
                 <div className="mb-1.5 flex gap-1 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                   {QUICK_ACTIONS.filter((action) => action.label !== "Test my knowledge" || canQuiz).map((action) => (
@@ -1105,7 +1105,7 @@ export function TutorChat() {
                                 ? "Connecting…"
                                 : "Ask Tessa…"
                     }
-                    className="max-h-48 min-h-[2.75rem] flex-1 resize-none bg-transparent px-1 py-3 text-base leading-6 text-ink-900 placeholder:text-mist-300 focus:outline-none dark:text-white dark:placeholder:text-ink-600"
+                    className="max-h-48 min-h-[2.75rem] flex-1 resize-none bg-transparent px-1 py-3 text-sm leading-6 text-ink-900 placeholder:text-mist-300 focus:outline-none dark:text-white dark:placeholder:text-ink-600 sm:text-[15px]"
                   />
                   <div className="flex items-center gap-0.5 pb-0.5">
                     <button

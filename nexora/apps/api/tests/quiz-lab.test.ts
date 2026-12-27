@@ -152,6 +152,8 @@ describe("daily challenge", () => {
     const repeat = dailyChallengeSpec("2026-12-27");
     expect(first).toEqual(repeat);
     expect(first.count).toBe(10);
+    expect(first.classLevel).toBe("SS2");
+    expect(quizSpecSchema.safeParse({ ...first, formats: ["multiple_choice"] }).success).toBe(true);
     expect(first.timed).toBe(true);
     const week = Array.from({ length: 5 }, (_, index) => dailyChallengeSpec(`2026-12-2${index + 1}`));
     expect(new Set(week.map((spec) => spec.subject)).size).toBeGreaterThan(1);

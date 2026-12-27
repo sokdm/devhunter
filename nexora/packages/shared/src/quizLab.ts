@@ -289,6 +289,7 @@ export function buildQuizRecommendations(stats: TopicPerformance[]): QuizRecomme
 
 export interface DailyChallengeSpec {
   dayKey: string;
+  classLevel: string;
   subject: string;
   topic: string;
   difficulty: Difficulty;
@@ -319,6 +320,9 @@ export function dailyChallengeSpec(day: string = dayKey()): DailyChallengeSpec {
   const difficulty = (DIFFICULTIES[parseInt(stableHash(`${day}:difficulty`).slice(0, 4), 16) % DIFFICULTIES.length] ?? "medium") as Difficulty;
   return {
     dayKey: day,
+    // The shared challenge is generated for a broad secondary-school level;
+    // the quiz generator requires this field for bank and AI question matching.
+    classLevel: "SS2",
     subject: entry.subject,
     topic: entry.topics[topicIndex],
     difficulty,

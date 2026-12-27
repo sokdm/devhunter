@@ -30,8 +30,15 @@ function pickVoice() {
   const voices = browserVoices();
   if (!voices.length) return null;
   const english = voices.filter((voice) => voice.lang?.toLowerCase().startsWith("en"));
-  const named = english.find((voice) => /google uk english female|samantha|karen|serena|moira|zira|female/i.test(voice.name));
-  return named ?? english[0] ?? voices[0];
+  // Prefer current neural/natural OS voices before older robotic desktop voices.
+  const natural = english.find((voice) => /natural|neural|enhanced|premium|aria|jenny|samantha|serena|moira|zira/i.test(voice.name));
+  return natural ?? english.find((voice) => /google|microsoft|apple/i.test(voice.name)) ?? english[0] ?? voices[0];
+}
+
+if (typeof window !== "undefined" && "speechSynthesis" in window) {
+  // Chromium often populates installed voices asynchronously. Wait once for
+  // that list so the fallback can select a higher quality voice when available.
+  window.speechSynthesis.addEventListener("voiceschanged", () => window.speechSynthesis.getVoices(), { once: true });
 }
 
 export function browserCanSpeak() {
@@ -44,8 +51,9 @@ export function browserSpeak(text: string, onEnd?: () => void) {
     const utterance = new SpeechSynthesisUtterance(text);
     const voice = pickVoice();
     if (voice) utterance.voice = voice;
-    utterance.rate = 1;
-    utterance.pitch = 1;
+    utterance.rate = 0.96;
+    utterance.pitch = 1.04;
+    utterance.volume = 1;
     utterance.onend = () => onEnd?.();
     utterance.onerror = () => onEnd?.();
     // Some browsers pause the queue after returning from the background.
@@ -82,7 +90,8 @@ export async function speakText(text: string, options: { signal?: AbortSignal; o
     const blob = await fetchSpeech(clean);
     if (options.signal?.aborted || token !== generation) return "aborted";
     if (!blob.size) throw new Error("empty audio");
-    const audio = new Audio(URL.createObjectURL(blob));
+    const objectUrl = URL.createObjectURL(blob);
+    const audio = new Audio(objectUrl);
     currentAudio = audio;
     await new Promise<void>((resolve, reject) => {
       audio.onended = () => resolve();
@@ -100,7 +109,7 @@ export async function speakText(text: string, options: { signal?: AbortSignal; o
       };
       void audio.play().catch(reject);
     });
-    URL.revokeObjectURL(audio.src);
+    URL.revokeObjectURL(objectUrl);
     if (currentAudio === audio) currentAudio = null;
     if (token !== generation) return "aborted";
     options.onEnd?.();
