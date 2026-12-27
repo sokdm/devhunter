@@ -92,6 +92,13 @@ export async function removeModerator(me: IUser, channelId: string, identifier: 
   return channel;
 }
 
+/**
+ * Columns every chat author needs. `verified` and `role` are here on purpose:
+ * without them only freshly-sent messages showed the green tick, and history
+ * looked unverified.
+ */
+const AUTHOR_FIELDS = "username displayName avatarUrl country totalXp currentStreak privacy verified role";
+
 export function serializeMessage(d: any) {
   const reactions: Record<string, string[]> = {};
   for (const r of d.reactions ?? []) {
@@ -137,7 +144,7 @@ async function notifyMentionsAndReplies(scope: Scope, doc: any, me: IUser) {
 }
 
 async function loadAndPopulate(id: Types.ObjectId) {
-  return ChatMessage.findById(id).populate("author", "username displayName avatarUrl country totalXp currentStreak privacy verified role").lean();
+  return ChatMessage.findById(id).populate("author", AUTHOR_FIELDS).lean();
 }
 
 export async function sendMessage(me: IUser, scope: Scope, data: { content: string; replyTo?: string; kind?: string; resource?: { name: string; url: string; kind: string } }) {
@@ -206,13 +213,13 @@ export async function listMessages(scope: Scope, opts: { before?: string; limit?
     query.createdAt = { $lt: before };
   }
   const docs = await ChatMessage.find(query).sort({ createdAt: -1 }).limit(limit)
-    .populate("author", "username displayName avatarUrl country totalXp currentStreak privacy").lean();
+    .populate("author", AUTHOR_FIELDS).lean();
   return { messages: docs.reverse().map((d: any) => serializeMessage(d)), hasMore: docs.length === limit };
 }
 
 export async function pinnedMessages(scope: Scope) {
   const docs = await ChatMessage.find({ ...scopeQuery(scope), pinned: true, deleted: false }).sort({ createdAt: -1 }).limit(20)
-    .populate("author", "username displayName avatarUrl country totalXp currentStreak privacy").lean();
+    .populate("author", AUTHOR_FIELDS).lean();
   return docs.map((d: any) => serializeMessage(d));
 }
 

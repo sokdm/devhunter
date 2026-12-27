@@ -41,7 +41,7 @@ export async function getGroup(me: IUser, id: string) {
   const isJoined = member?.status === "joined";
   if (group.visibility === "private" && !isJoined) throw Object.assign(new Error("This is a private group. Ask a member for an invitation."), { status: 403 });
   const members = await GroupMember.find({ group: group._id, status: "joined" })
-    .populate("user", "username displayName avatarUrl country totalXp currentStreak privacy").lean();
+    .populate("user", "username displayName avatarUrl country totalXp currentStreak privacy verified role").lean();
   return {
     group: { ...group.toObject(), avatar: group.avatarUrl ?? null },
     isMember: isJoined,

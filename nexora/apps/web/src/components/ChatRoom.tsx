@@ -329,7 +329,11 @@ export default function ChatRoom({ scopeType, scopeId, title, subtitle, fullScre
                   {!mine && (
                     <p className="mb-0.5 flex items-center gap-1 px-1 text-[11px] font-semibold text-ink-700/80 dark:text-mist-200">
                       <span className="truncate">{isSystem ? "Nexora AI" : author.displayName}</span>
-                      {(author.verified || isSystem) && <BadgeCheck size={14} className="shrink-0 text-emerald-500" aria-label="Verified by Nexora" />}
+                      {(author.verified || isSystem) && (
+                        <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-emerald-50 px-1 py-0.5 text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:ring-emerald-900" title="Verified by Nexora">
+                          <BadgeCheck size={15} aria-label="Verified by Nexora" />
+                        </span>
+                      )}
                       {isSystem && <Badge tone="brand">official</Badge>}
                     </p>
                   )}
