@@ -208,14 +208,14 @@ function SidebarContent({ user, collapsed, unread, unreadChat = 0, onNavigate, o
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-bold">{user.displayName}</span>
                 <span className="block truncate text-xs text-ink-700/65 dark:text-mist-200">
-                  Level {user.level} · {user.totalXp.toLocaleString()} XP
+                  Level {Number(user.level) || 1} · {(Number(user.totalXp) || 0).toLocaleString()} XP
                 </span>
               </span>
             )}
           </Link>
           {!collapsed && (
             <p className="mt-2 flex items-center gap-1.5 px-2 text-xs text-ink-700/60 dark:text-mist-200">
-              <Flame size={13} className="text-accent-500" /> {user.currentStreak}-day streak
+              <Flame size={13} className="text-accent-500" /> {Number(user.currentStreak) || 0}-day streak
               <span className="mx-1 text-ink-700/30 dark:text-mist-200/40">·</span>
               <Zap size={13} className="text-brand-500" /> {user.levelName}
             </p>
@@ -233,6 +233,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [unreadChat, setUnreadChat] = useState(0);
+  const [bellOpen, setBellOpen] = useState(false);
+  const [recent, setRecent] = useState<{ id: string; title: string; body: string; read: boolean; createdAt?: string }[]>([]);
+  const bellRef = useRef<HTMLDivElement | null>(null);
   const navRef = useRef<HTMLElement | null>(null);
   // Full-height chat routes manage their own scroll area on mobile.
   const isChatRoute = pathname === "/tutor";
@@ -244,6 +247,31 @@ export function AppShell({ children }: { children: ReactNode }) {
     authApi.me().then((r) => setUser(r.user)).catch(() => {});
     api.get<{ count: number }>("/notifications/unread-count").then((r) => setUnread(r.count)).catch(() => {});
   }, []);
+
+  // The bell panel loads on demand so the topbar stays cheap on every page.
+  const loadRecentNotifications = () => {
+    api.get<{ id: string; title: string; body: string; read: boolean; createdAt?: string }[]>("/notifications")
+      .then((items) => setRecent((Array.isArray(items) ? items : []).slice(0, 5)))
+      .catch(() => setRecent([]));
+  };
+
+  // Tapping anywhere outside the bell closes it (a second tap on the bell closes
+  // it too, handled by the button itself).
+  useEffect(() => {
+    if (!bellOpen) return;
+    const onPointerDown = (event: MouseEvent | TouchEvent) => {
+      if (bellRef.current && !bellRef.current.contains(event.target as Node)) setBellOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") setBellOpen(false); };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("touchstart", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("touchstart", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [bellOpen]);
 
   // Red dot on Community for unread channel/group messages. Polled gently and
   // refreshed when the tab regains focus, so the badge is current without a
@@ -335,14 +363,47 @@ export function AppShell({ children }: { children: ReactNode }) {
             </button>
             <div className="hidden lg:block"><SearchBar /></div>
             <div className="ml-auto flex items-center gap-1">
-              <Link href="/notifications" aria-label={`Open notification centre${unread ? `, ${unread} unread` : ""}`} className="relative rounded-full p-2 transition hover:bg-mist-100 dark:hover:bg-ink-800">
-                <Bell size={19} />
-                {unread > 0 && (
-                  <span className="absolute right-0.5 top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
-                    {unread > 9 ? "9+" : unread}
-                  </span>
+              {/* Tap once to open the bell, tap again to close it. */}
+              <div ref={bellRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => { setBellOpen((open) => !open); if (!bellOpen) loadRecentNotifications(); }}
+                  aria-expanded={bellOpen}
+                  aria-controls="notification-popover"
+                  aria-label={`${bellOpen ? "Close" : "Open"} notifications${unread ? `, ${unread} unread` : ""}`}
+                  className="relative rounded-full p-2 transition hover:bg-mist-100 dark:hover:bg-ink-800"
+                >
+                  <Bell size={19} />
+                  {unread > 0 && (
+                    <span className="absolute right-0.5 top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
+                      {unread > 9 ? "9+" : unread}
+                    </span>
+                  )}
+                </button>
+                {bellOpen && (
+                  <div id="notification-popover" role="dialog" aria-label="Recent notifications" className="absolute right-0 top-12 z-50 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-mist-200 bg-white shadow-xl dark:border-ink-700 dark:bg-ink-900">
+                    <div className="flex items-center justify-between gap-2 border-b border-mist-100 px-3 py-2 dark:border-ink-800">
+                      <p className="text-sm font-bold">Notifications</p>
+                      <button type="button" onClick={() => setBellOpen(false)} className="text-xs font-semibold text-ink-700/70 underline dark:text-mist-200">Close</button>
+                    </div>
+                    {recent.length === 0 ? (
+                      <p className="px-3 py-4 text-sm text-ink-700/70 dark:text-mist-200">Nothing new right now.</p>
+                    ) : (
+                      <ul className="max-h-80 divide-y divide-mist-100 overflow-y-auto dark:divide-ink-800">
+                        {recent.map((item) => (
+                          <li key={item.id} className={`px-3 py-2 ${item.read ? "" : "bg-brand-50/60 dark:bg-brand-950/30"}`}>
+                            <p className="text-sm font-semibold">{item.title}</p>
+                            <p className="mt-0.5 line-clamp-2 text-xs text-ink-700/75 dark:text-mist-200">{item.body}</p>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <Link href="/notifications" onClick={() => setBellOpen(false)} className="block border-t border-mist-100 px-3 py-2 text-center text-xs font-bold text-brand-700 dark:border-ink-800 dark:text-brand-300">
+                      Open notification centre
+                    </Link>
+                  </div>
                 )}
-              </Link>
+              </div>
               <ThemeToggle />
               <Link href="/profile" className="ml-1 hidden items-center gap-2 rounded-full bg-mist-100 py-1.5 pl-1.5 pr-3 text-sm font-semibold transition hover:bg-mist-200 dark:bg-ink-800 dark:hover:bg-ink-700 sm:flex">
                 <Avatar name={user?.displayName ?? "N"} src={user?.avatarUrl} size={28} />

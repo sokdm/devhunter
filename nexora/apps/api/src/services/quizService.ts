@@ -8,6 +8,7 @@ import { awardXp } from "./xpService.js";
 import { recordActivity } from "./streakService.js";
 import { checkAchievements } from "./achievementService.js";
 import { notify } from "./notificationService.js";
+import { recordAttemptOutcome } from "./quizStatsService.js";
 import { badRequest, forbidden, notFound } from "../utils/response.js";
 
 interface SafeQuestion { id: string; type: QuestionType; stem: string; options: string[]; topic: string; difficulty: string; marks: number; matchRights?: string[] }
@@ -21,14 +22,16 @@ export function toSafeQuestion(q: { _id: unknown; type: string; stem: string; op
   return { id: String(q._id), type: q.type as QuestionType, stem: q.stem, options, topic: q.topic, difficulty: q.difficulty, marks: q.marks, matchRights };
 }
 
-export async function getPublishedQuiz(quizId: string) {
+export async function getPublishedQuiz(quizId: string, userId?: string) {
   const quiz = await Quiz.findById(quizId).lean();
   if (!quiz || quiz.status !== "published") throw notFound("Quiz not found");
+  // A generated quiz is private to the student it was built for.
+  if (quiz.visibility === "session" && String(quiz.createdBy) !== userId) throw notFound("Quiz not found");
   return quiz;
 }
 
 export async function startQuizAttempt(quizId: string, userId: string) {
-  const quiz = await getPublishedQuiz(quizId);
+  const quiz = await getPublishedQuiz(quizId, userId);
   const published = await Question.find({ _id: { $in: quiz.questionIds }, status: "published" }).lean();
   if (!published.length) throw badRequest("This quiz has no published questions yet");
   let selected = published;
@@ -96,6 +99,8 @@ export async function submitQuizAttempt(attemptId: string, userId: string) {
   })().catch(() => undefined);
   await attempt.save();
   await recordEvent({ user: userId as never, type: "quiz_attempted", subject: quiz.subject, topic: quiz.topic, quiz: attempt.quiz as never, correct: earned, total, timeSpentSeconds: attempt.timeSpentSeconds, xpAwarded: attempt.awardedXp });
+  // Per-topic accuracy, question calibration and the daily challenge result.
+  await recordAttemptOutcome(String(attempt._id)).catch(() => undefined);
   await notify(userId, "quiz_result", `Quiz result: ${quiz.title}`, `You scored ${percentage}% (${earned}/${total}). ${attempt.passed ? "Passed." : "Below the pass mark — try revision below."}`, { quizId: String(quiz._id), attemptId: String(attempt._id) });
   return attempt;
 }

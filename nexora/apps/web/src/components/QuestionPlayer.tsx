@@ -14,6 +14,28 @@ export function QuestionInput({ question, value, onChange }: { question: SafeQue
       </div>
     );
   }
+  if (question.type === "multi_select") {
+    const chosen = Array.isArray(value) ? (value as string[]) : [];
+    return (
+      <div className="mt-3 space-y-2">
+        <p className="text-xs font-semibold uppercase tracking-wide text-ink-700/60 dark:text-mist-200">Select every correct answer</p>
+        {question.options.map((opt) => {
+          const checked = chosen.includes(opt);
+          return (
+            <label key={opt} className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2.5 text-sm hover:border-brand-400 dark:border-ink-700 ${checked ? "border-brand-500 bg-brand-50 dark:bg-brand-950/40" : "border-mist-200"}`}>
+              <input
+                type="checkbox"
+                checked={checked}
+                onChange={() => onChange(checked ? chosen.filter((item) => item !== opt) : [...chosen, opt])}
+                className="accent-brand-600"
+              />
+              {opt}
+            </label>
+          );
+        })}
+      </div>
+    );
+  }
   if (question.type === "fill_blank") {
     return <input value={String(value ?? "")} onChange={(e) => onChange(e.target.value)} className="mt-3 w-full rounded-xl border border-mist-200 bg-white px-3 py-2.5 text-sm dark:border-ink-700 dark:bg-ink-900" placeholder="Your answer…" aria-label="Fill in the blank" />;
   }

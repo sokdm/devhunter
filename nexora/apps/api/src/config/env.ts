@@ -33,6 +33,14 @@ const schema = z.object({
   // "paid" = only Go and above get generated illustrations, "all" = every plan,
   // "off" = never generate (the lesson keeps its diagram/SVG visuals).
   TUTOR_IMAGE_GENERATION: z.enum(["paid", "all", "off"]).default("paid"),
+  // Quiz lab: the cheapest model writes questions and a second pass verifies
+  // them before anything is stored. Both are overridable in Render.
+  QUIZ_AI_MODEL: z.string().default("google/gemini-2.5-flash-lite"),
+  QUIZ_VERIFIER_MODEL: z.string().default("google/gemini-2.5-flash-lite"),
+  // Minimum deterministic quality score for a question to be served.
+  QUIZ_BANK_MIN_QUALITY: z.coerce.number().int().min(50).max(100).default(80),
+  // Hard ceiling on questions written in one request (cost control).
+  QUIZ_GENERATION_BATCH: z.coerce.number().int().min(3).max(30).default(15),
   OPENAI_API_KEY: z.string().optional(),
   OPENAI_BASE_URL: z.string().default("https://api.openai.com/v1"),
   // Optional direct ElevenLabs key. When set it is the fallback if OpenRouter's

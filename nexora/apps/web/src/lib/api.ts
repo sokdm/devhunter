@@ -95,25 +95,48 @@ export function invalidateSession(): void {
   sessionFetchedAt = 0;
 }
 
+/**
+ * Accounts created before XP/streak tracking existed come back without those
+ * fields, and the sidebar is rendered on every page — one missing number used to
+ * blank the whole app ("This page could not finish loading"). Every numeric
+ * session field is coerced once, here, so callers can render safely.
+ */
+export function withSessionDefaults(user: SessionUser): SessionUser {
+  const number = (value: unknown, fallback: number) => (typeof value === "number" && Number.isFinite(value) ? value : Number(value) || fallback);
+  return {
+    ...user,
+    totalXp: number(user.totalXp, 0),
+    currentStreak: number(user.currentStreak, 0),
+    level: number(user.level, 1) || 1,
+    levelName: user.levelName || "Explorer",
+  };
+}
+
 function currentSession(): Promise<{ user: SessionUser }> {
   const fresh = sessionRequest && Date.now() - sessionFetchedAt < SESSION_TTL_MS;
   if (fresh) return sessionRequest as Promise<{ user: SessionUser }>;
   sessionFetchedAt = Date.now();
-  sessionRequest = api.get<{ user: SessionUser }>("/auth/me").catch((error) => {
-    invalidateSession();
-    throw error;
-  });
+  sessionRequest = api.get<{ user: SessionUser }>("/auth/me")
+    .then((result) => ({ ...result, user: withSessionDefaults(result.user) }))
+    .catch((error) => {
+      invalidateSession();
+      throw error;
+    });
   return sessionRequest;
 }
 
 export const authApi = {
-  register: (body: unknown) => api.post<{ user: SessionUser; emailVerificationSent: boolean }>("/auth/register", body).finally(invalidateSession),
-  login: (body: unknown) => api.post<{ user: SessionUser; dailyReward?: { dayKey: string; xpAwarded: number } }>("/auth/login", body).finally(invalidateSession),
+  register: (body: unknown) => api.post<{ user: SessionUser; emailVerificationSent: boolean }>("/auth/register", body)
+    .then((result) => ({ ...result, user: withSessionDefaults(result.user) }))
+    .finally(invalidateSession),
+  login: (body: unknown) => api.post<{ user: SessionUser; dailyReward?: { dayKey: string; xpAwarded: number } }>("/auth/login", body)
+    .then((result) => ({ ...result, user: withSessionDefaults(result.user) }))
+    .finally(invalidateSession),
   logout: () => api.post<{ loggedOut: boolean }>("/auth/logout").finally(invalidateSession),
   me: currentSession,
-  refresh: () => api.post<{ user: SessionUser }>("/auth/refresh").finally(invalidateSession),
+  refresh: () => api.post<{ user: SessionUser }>("/auth/refresh").then((result) => ({ ...result, user: withSessionDefaults(result.user) })).finally(invalidateSession),
   verifyEmail: (token: string) => api.post<{ verified: boolean }>("/auth/verify-email", { token }),
   forgotPassword: (email: string) => api.post<{ sent: boolean }>("/auth/forgot-password", { email }),
   resetPassword: (body: { email: string; code: string; password: string }) => api.post<{ reset: boolean }>("/auth/reset-password", body),
-  onboarding: (body: unknown) => api.patch<{ user: SessionUser }>("/auth/onboarding", body),
+  onboarding: (body: unknown) => api.patch<{ user: SessionUser }>("/auth/onboarding", body).then((result) => ({ ...result, user: withSessionDefaults(result.user) })),
 };

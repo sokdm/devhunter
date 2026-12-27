@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/layout";
 import { DailyTasks } from "@/components/DailyTasks";
+import { DailyChallengeCard } from "@/components/quiz/DailyChallengeCard";
 import { Avatar, Badge, Button, Card, EmptyState, ErrorState, ProgressBar, Skeleton } from "@/components/ui";
 import { ArrowUpRight, Bot, Flame, Rocket, Sparkles, Trophy, Users, Zap } from "lucide-react";
 import type { DashboardData } from "@nexora/shared";
@@ -87,8 +88,8 @@ export default function DashboardPage() {
             )}
 
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <Card><div className="flex items-center gap-2 text-sm font-medium"><Zap className="text-brand-500" size={17} /> Total XP</div><p className="mt-2 text-3xl font-extrabold">{data.totalXp.toLocaleString()}</p><p className="mt-1 text-xs text-ink-700/60 dark:text-mist-200">Level {data.level} · {data.levelName}</p></Card>
-              <Card><div className="flex items-center gap-2 text-sm font-medium"><Flame className="text-accent-500" size={17} /> Daily streak</div><p className="mt-2 text-3xl font-extrabold">{data.currentStreak} days</p><p className="mt-1 text-xs text-ink-700/60 dark:text-mist-200">Keep it alive today</p></Card>
+              <Card><div className="flex items-center gap-2 text-sm font-medium"><Zap className="text-brand-500" size={17} /> Total XP</div><p className="mt-2 text-3xl font-extrabold">{(Number(data.totalXp) || 0).toLocaleString()}</p><p className="mt-1 text-xs text-ink-700/60 dark:text-mist-200">Level {data.level} · {data.levelName}</p></Card>
+              <Card><div className="flex items-center gap-2 text-sm font-medium"><Flame className="text-accent-500" size={17} /> Daily streak</div><p className="mt-2 text-3xl font-extrabold">{Number(data.currentStreak) || 0} days</p><p className="mt-1 text-xs text-ink-700/60 dark:text-mist-200">Keep it alive today</p></Card>
               <Card><div className="flex items-center gap-2 text-sm font-medium"><Trophy className="text-amber-500" size={17} /> Weekly rank</div><p className="mt-2 text-3xl font-extrabold">{data.weeklyRank ? `#${data.weeklyRank}` : "—"}</p><p className="mt-1 text-xs text-ink-700/60 dark:text-mist-200">{data.weeklyRank ? "Based on stored XP" : "No ranking yet"}</p></Card>
               <Card><div className="flex items-center gap-2 text-sm font-medium"><Sparkles className="text-violet-500" size={17} /> Next level</div><p className="mt-2 text-3xl font-extrabold">{data.xpToNextLevel > 0 ? `${data.xpToNextLevel} XP` : "Max"}</p><p className="mt-1 text-xs text-ink-700/60 dark:text-mist-200">to advance</p></Card>
             </div>
@@ -107,6 +108,7 @@ export default function DashboardPage() {
                 </Card>
               </div>
               <div className="space-y-6">
+                <DailyChallengeCard compact />
                 <Card>
                   <div className="flex items-start justify-between gap-3">
                     <div>

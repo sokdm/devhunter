@@ -10,6 +10,10 @@ const quizzes = vi.fn();
 vi.mock("@/lib/learning", () => ({ learningApi: { quizzes: () => quizzes() } }));
 // The shell pulls live session/XP data; the hub itself is what we are testing.
 vi.mock("@/components/layout", () => ({ AppShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
+// The quiz lab widgets have their own tests; the hub test only cares about the
+// trivia list.
+vi.mock("@/components/quiz/QuizLabBuilder", () => ({ QuizLabBuilder: () => <div data-testid="quiz-builder" /> }));
+vi.mock("@/components/quiz/DailyChallengeCard", () => ({ DailyChallengeCard: () => <div data-testid="daily-challenge" /> }));
 vi.mock("@/lib/api", () => ({
   api: { get: vi.fn().mockResolvedValue({ count: 0 }) },
   authApi: { me: vi.fn().mockResolvedValue({ user: { id: "u1", username: "s", displayName: "S", role: "student" } }), logout: vi.fn() },
@@ -27,7 +31,7 @@ describe("trivia hub", () => {
     quizzes.mockResolvedValue({ data: [] });
     render(<QuizzesPage />);
     expect(await screen.findByText("No trivia rounds yet")).toBeInTheDocument();
-    expect(screen.getByText(/administrator publishes rounds/i)).toBeInTheDocument();
+    expect(screen.getByText(/Build a quiz above/i)).toBeInTheDocument();
   });
 
   it("lists rounds with their timing and pass mark", async () => {

@@ -22,6 +22,9 @@ export default function TriviaPlayerPage() {
   const [attemptId, setAttemptId] = useState("");
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, unknown>>({});
+  // Per-question pace: the quiz's own budget when it is timed, otherwise the
+  // classic 25-second trivia beat.
+  const [questionSeconds, setQuestionSeconds] = useState(QUESTION_SECONDS);
   const [secondsLeft, setSecondsLeft] = useState(QUESTION_SECONDS);
   const [quizSecondsLeft, setQuizSecondsLeft] = useState<number | null>(null);
   const [streak, setStreak] = useState(0);
@@ -35,7 +38,10 @@ export default function TriviaPlayerPage() {
   useEffect(() => {
     learningApi.startQuiz(id).then((r) => {
       setQuestions(r.questions); setAttemptId(r.attemptId);
-      if (r.timeLimitSeconds > 0) setQuizSecondsLeft(Math.max(0, Math.floor((new Date(r.deadline ?? Date.now()).getTime() - Date.now()) / 1000)));
+      if (r.timeLimitSeconds > 0) {
+        setQuizSecondsLeft(Math.max(0, Math.floor((new Date(r.deadline ?? Date.now()).getTime() - Date.now()) / 1000)));
+        setQuestionSeconds(Math.max(10, Math.round(r.timeLimitSeconds / Math.max(1, r.questions.length))));
+      }
     }).catch(() => setError("Sign in to play this trivia round.")).finally(() => setLoaded(true));
   }, [id]);
 
@@ -64,9 +70,9 @@ export default function TriviaPlayerPage() {
     if (fromIndex >= questions.length - 1) { void submit(nextAnswers); return; }
     window.setTimeout(() => {
       setIndex(fromIndex + 1);
-      setSecondsLeft(QUESTION_SECONDS);
+      setSecondsLeft(questionSeconds);
     }, 420);
-  }, [questions.length, submit]);
+  }, [questions.length, submit, questionSeconds]);
 
   // Per-question clock.
   useEffect(() => {
@@ -124,7 +130,7 @@ export default function TriviaPlayerPage() {
   const q = questions[index];
   const progress = Math.round(((index + (locked[index] ? 1 : 0)) / questions.length) * 100);
   const isChoice = q.type === "multiple_choice" || q.type === "mcq" || q.type === "true_false";
-  const timerRatio = secondsLeft / QUESTION_SECONDS;
+  const timerRatio = questionSeconds ? secondsLeft / questionSeconds : 1;
   const clock = quizSecondsLeft !== null
     ? `${Math.floor(quizSecondsLeft / 60)}:${String(quizSecondsLeft % 60).padStart(2, "0")}`
     : null;
@@ -134,7 +140,7 @@ export default function TriviaPlayerPage() {
       <div className="mx-auto max-w-3xl space-y-4">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h1 className="flex items-center gap-2 text-2xl font-extrabold"><Sparkles size={22} className="text-brand-500" /> Trivia round</h1>
+            <h1 className="flex items-center gap-2 text-2xl font-extrabold"><Sparkles size={22} className="text-brand-500" /> {clock ? "Timed quiz" : "Trivia round"}</h1>
             <p className="text-xs text-ink-700/65 dark:text-mist-200">{q.topic} · {q.difficulty} · {q.marks} mark(s)</p>
           </div>
           <div className="flex items-center gap-2">

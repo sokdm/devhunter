@@ -71,11 +71,23 @@ export function providerForModel(modelId?: string): TutorProvider {
   return "openrouter";
 }
 
+/** OpenRouter lists Google models as `google/<model>`. */
+export function toOpenRouterModel(model?: string): string {
+  if (!model) return env.OPENROUTER_MODEL;
+  if (model.startsWith("google/")) return model;
+  return providerForModel(model) === "gemini" ? `google/${model}` : model;
+}
+
 function modelForProvider(provider: TutorProvider, preferred?: string): string {
-  const preferredProvider = preferred ? providerForModel(preferred) : undefined;
-  if (preferred && preferredProvider === provider) return preferred;
+  if (provider === "openrouter") {
+    // OpenRouter serves Gemini under the same `google/...` id, so every Google
+    // model runs on OPENROUTER_API_KEY alone — a separate GEMINI_API_KEY is not
+    // needed for tutoring.
+    return toOpenRouterModel(preferred ?? env.OPENROUTER_MODEL ?? defaultModelForPlan("plus").id);
+  }
+  if (preferred && providerForModel(preferred) === provider) return preferred;
   const fallback = defaultModelForPlan("plus");
-  const candidate = [env.OPENROUTER_MODEL, fallback.id, env.GEMINI_MODEL ? `google/${env.GEMINI_MODEL}` : undefined]
+  const candidate = [env.OPENROUTER_MODEL, fallback.id, `google/${env.GEMINI_MODEL}`]
     .filter(Boolean)
     .find((id) => providerForModel(id as string) === provider);
   if (candidate) return candidate;

@@ -83,6 +83,10 @@ The frontends need the API's URL, so create the API first.
    | `GEMINI_MODEL` | Optional — default `gemini-2.5-flash` |
    | `GEMINI_IMAGE_MODEL` | Optional — default `gemini-2.5-flash-image`; empty string disables generated pictures |
    | `TUTOR_IMAGE_GENERATION` | Optional — `paid` (default), `all`, or `off` |
+   | `QUIZ_AI_MODEL` | Optional — model that writes quiz questions, default `google/gemini-2.5-flash-lite` |
+   | `QUIZ_VERIFIER_MODEL` | Optional — second pass that verifies answers and explanations |
+   | `QUIZ_BANK_MIN_QUALITY` | Optional — minimum deterministic quality score to serve a question (default `80`) |
+   | `QUIZ_GENERATION_BATCH` | Optional — hard ceiling on questions written per request (default `15`) |
    | `OPENAI_API_KEY` | Optional — third AI provider |
    | `CLOUDINARY_CLOUD_NAME` | Optional — enables profile/group photo uploads |
    | `CLOUDINARY_API_KEY` | Optional — with the two other Cloudinary values |
@@ -208,7 +212,16 @@ works without it.
    decides who gets them: `paid` (default — Go and above), `all`, or `off`.
    Missing keys, no Cloudinary account or a refused prompt all leave the lesson
    on its built-in diagram, so an illustration can never fail a lesson.
-8. `AI_DAILY_LIMIT` caps the Free tier's tutor messages per day (default `20`).
+8. **Quiz lab.** Students build quizzes on demand (class/level, subject, topic,
+   difficulty, formats, count, timed or not). The API answers from the approved
+   question bank first; only the shortfall is written by `QUIZ_AI_MODEL`, then a
+   second pass (`QUIZ_VERIFIER_MODEL`) checks the answer, the single-correct
+   option, the explanation and the distractors before the question is published.
+   Anything that fails is stored as a draft for the admin quality queue and is
+   never shown to a student. Questions are deduplicated by a fingerprint unique
+   index, so the same question is never paid for twice, and generation per
+   student per day is capped by plan (Free 3, Go 12, Pro 30, Plus 80).
+9. `AI_DAILY_LIMIT` caps the Free tier's tutor messages per day (default `20`).
    The API refuses to start in production with no AI key at all.
 
 ## 8. Troubleshooting

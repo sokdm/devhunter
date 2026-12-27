@@ -16,10 +16,12 @@ export const quizzesRouter = Router();
 quizzesRouter.get("/", validateQuery(paginationSchema), async (req, res, next) => {
   try {
     const { page, limit } = req.query as unknown as { page: number; limit: number };
-    if ((await Quiz.countDocuments({ status: "published" })) === 0) await ensureStarterTrivia().catch(() => undefined);
+    // Student-generated quizzes are private: only public trivia rounds are listed.
+    const listQuery = { status: "published", visibility: { $ne: "session" } } as const;
+    if ((await Quiz.countDocuments(listQuery)) === 0) await ensureStarterTrivia().catch(() => undefined);
     const [items, total] = await Promise.all([
-      Quiz.find({ status: "published" }).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).select("-questionIds").lean(),
-      Quiz.countDocuments({ status: "published" }),
+      Quiz.find(listQuery).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).select("-questionIds").lean(),
+      Quiz.countDocuments(listQuery),
     ]);
     return sendPaginated(res, items.map((q) => ({ ...q, id: String(q._id) })), { page, limit, total });
   } catch (e) { next(e); }

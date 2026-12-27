@@ -65,3 +65,29 @@ Plans page is opened, and every plan action is audited
 3. Point the provider's webhook at the API and map its payload to
    `User.plan` (`free`, `go`, `pro`, `plus`) plus `planUpdatedAt`. Nothing in the
    storefront needs to change: the plan row already knows which tier it sells.
+
+## Quiz bank (Admin → Quizzes)
+
+Quizzes are generated automatically. **You never write or upload questions.**
+This screen exists to watch quality and step in only where the verifier was
+unsure.
+
+- **Monitoring cards** — how many questions have been generated, how many are
+  live, how many wait for review, how many are flagged, generation in the last
+  24 hours, and the accuracy of questions actually served (calibration: a
+  question everyone gets wrong is usually broken, one everyone gets right is too
+  easy).
+- **Bank by subject** — where the bank is thick or thin.
+- **Quality queue** — filter by `draft`, `flagged`, `published` or `rejected`,
+  search by stem/subject/topic, and approve, flag or reject. Approved questions
+  are served to students immediately; flagged and rejected ones never are.
+- **Expand the bank** — pre-generate questions for a subject/topic/class the
+  students keep requesting. This is still automatic generation plus verification,
+  just triggered ahead of demand; it makes the next student's quiz instant.
+- **Analytics** — attempts, last-7-day volume, average score, daily-challenge
+  participation, and the strongest/weakest topics across the platform.
+
+Cost controls you should know: the bank is always consulted first, only the
+shortfall is generated, one generation batch is capped by `QUIZ_GENERATION_BATCH`,
+identical questions are deduplicated by a fingerprint index, and each student has
+a daily build allowance by plan (Free 3, Go 12, Pro 30, Plus 80).

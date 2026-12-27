@@ -64,7 +64,22 @@ All tutor routes require an authenticated session; subscription limits are enfor
 | PATCH/DELETE | `/tutor/conversations/:id` | Rename / delete a conversation |
 | POST | `/tutor/messages`, `/tutor/messages/stream` | Existing conversational tutor (plan-aware limits) |
 | POST | `/tutor/transcribe`, `/tutor/speech` | OpenRouter STT, and TTS through OpenRouter `/audio/speech` (`elevenlabs/eleven-v3`, voice `Rachel`) with a direct ElevenLabs key as fallback |
-| PATCH | `/admin/users/:id/plan` | `admin:write`; audited plan change (`free`/`go`/`pro`/`plus`) |
+| PATCH | `/admin/users/:id/plan` | `admin:write`; audited plan change (`free`/`go`/`pro`/`plus`)
+
+## AI quiz lab
+
+| Method | Endpoint | Notes |
+|---|---|---|
+| GET | `/quiz/catalog` | Class levels, formats, subjects/topics already in the bank, plan limits and how many builds are left today |
+| POST | `/quiz/sessions` | `{classLevel, subject, topic, difficulty, count, formats[], timed, secondsPerQuestion}` → private quiz id. Answers come from the approved bank first; only the shortfall is AI-written and verified |
+| GET | `/quiz/performance` | Totals, accuracy per topic, weak/strong topics, recommendations, recent attempts |
+| GET | `/quiz/recommendations` | Weak topics + next practice suggestions |
+| GET | `/quiz/daily` · POST `/quiz/daily/start` | Today's challenge (deterministic per UTC day, one per student) |
+| GET | `/quiz/leaderboard` | Daily-challenge leaderboard for a given `day` |
+| GET | `/admin/quizzes/stats` · `/analytics` | Bank monitoring: generated/published/drafts/flagged, calibration, generation runs; attempt and topic analytics |
+| GET | `/admin/quizzes/questions` | Paginated quality queue (`status`, `q`) |
+| PATCH | `/admin/quizzes/questions/:id` | `{action: approve\|flag\|reject}` |
+| POST | `/admin/quizzes/bank/expand` | Pre-generate questions for a topic students keep requesting |
 
 Wrong answers never travel with a lesson: quiz blocks are serialised as `publicQuiz` with answers stripped, and marking happens in `POST /tutor/lessons/:id/quiz`.
 
