@@ -28,7 +28,7 @@ export default function DashboardPage() {
       setData(payload); setIsDemo(payload.source === "demo");
     } catch (cause) {
       setData(null); setIsDemo(false);
-      setError(describeRequestFailure(cause, "Your dashboard could not be loaded. Check the API connection and try again."));
+      setError(describeRequestFailure(cause, "Your dashboard could not be loaded. Check your connection and try again."));
     } finally { setLoading(false); }
   }
   useEffect(() => { load(); }, []);
@@ -149,7 +149,7 @@ export default function DashboardPage() {
                 </Card>
               </div>
             </div>
-            <p className="text-xs text-ink-700/60 dark:text-mist-200">Data source: {isDemo ? "demo (API unavailable)" : "live API"} · Signed in via HttpOnly cookies.</p>
+            <p className="text-xs text-ink-700/60 dark:text-mist-200">Your learning activity is saved automatically.</p>
           </>
         )}
       </div>

@@ -24,7 +24,7 @@ function fieldDetail(details: unknown): string {
  */
 export function describeRequestFailure(error: unknown, fallback: string): string {
   if (error instanceof ApiRequestError) {
-    if (error.code === "API_NOT_CONFIGURED" || error.code === "API_UNREACHABLE") return error.message;
+    if (error.code === "API_NOT_CONFIGURED" || error.code === "API_UNREACHABLE") return "Nexora is temporarily unavailable. Please try again shortly.";
     if (error.status === 401) return "Please sign in to continue.";
     if (error.status === 403) return error.message || "You do not have access to this yet.";
     if (error.status === 429) return error.message || "You have reached your limit for now. Try again later.";

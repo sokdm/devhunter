@@ -22,7 +22,7 @@ export const LEVEL_INSTRUCTIONS: Record<string, string> = {
 
 export function assertAiConfigured() {
   if (!configuredProviders().length) {
-    throw serviceUnavailable("AI tutoring is not configured yet. Add an OpenRouter, Gemini or OpenAI API key in the server environment.");
+    throw serviceUnavailable("Tessa is temporarily unavailable. Please try again shortly.");
   }
 }
 export async function checkUsageLimit(userId: string) {
@@ -202,9 +202,9 @@ export async function synthesizeTutorSpeech(input: string, signal?: AbortSignal)
   }
 
   if (!env.OPENROUTER_API_KEY && !env.ELEVENLABS_API_KEY) {
-    throw serviceUnavailable("No speech provider is configured. Add OPENROUTER_API_KEY (Tessa speaks through OpenRouter) in the server environment.");
+    throw serviceUnavailable("Voice replies are temporarily unavailable. Please try again shortly.");
   }
-  throw serviceUnavailable(`Speech synthesis is unavailable right now (${failures.join("; ")}). The device voice will be used instead.`);
+  throw serviceUnavailable("Voice replies are temporarily unavailable. You can continue with text or try again shortly.");
 }
 
 /**
@@ -255,12 +255,12 @@ export async function transcribeTutorAudio(audio: Buffer, contentType: string, s
       signal,
     });
     const json = (await res.json().catch(() => ({}))) as { candidates?: { content?: { parts?: { text?: string }[] } }[]; error?: { message?: string } };
-    if (!res.ok) throw serviceUnavailable(`Transcription is unavailable (Gemini returned ${res.status}).`);
+    if (!res.ok) throw serviceUnavailable("Speech recognition is temporarily unavailable. Please try again shortly.");
     const text = (json.candidates?.[0]?.content?.parts ?? []).map((part) => part.text ?? "").join("").trim();
     if (text) return text;
   }
 
-  throw serviceUnavailable("No speech-to-text provider is configured. Add ELEVENLABS_API_KEY, an OpenRouter key or GEMINI_API_KEY in the server environment.");
+  throw serviceUnavailable("Speech recognition is temporarily unavailable. Please try again shortly.");
 }
 
 function geminiTranscribeUrl(model: string) {

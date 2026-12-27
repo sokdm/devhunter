@@ -19,7 +19,7 @@ export default function QuizzesPage() {
   const load = useCallback(() => {
     setLoading(true);
     learningApi.quizzes()
-      .then((r) => { setQuizzes((r as unknown as { data?: Quiz[] }).data ?? []); setError(""); })
+      .then((items) => { setQuizzes(items); setError(""); })
       .catch(() => setError("Trivia rounds could not be loaded. Check your connection and try again."))
       .finally(() => setLoading(false));
   }, []);
@@ -35,7 +35,7 @@ export default function QuizzesPage() {
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-extrabold"><Flame size={24} className="text-accent-500" /> Quizzes</h1>
           <p className="mt-1 text-sm text-ink-700/75 dark:text-mist-200">
-            Build your own quiz on any topic, take today&apos;s challenge, or play a trivia round. Every answer is marked on the server with a full explanation.
+            Build your own quiz on any topic, take today&apos;s challenge, or play a trivia round. Every answer is checked and explained.
           </p>
         </div>
         <Link href="/quizzes/performance" className="inline-flex items-center gap-2 rounded-full border border-mist-200 px-4 py-2 text-sm font-semibold text-ink-800 dark:border-ink-700 dark:text-mist-100">

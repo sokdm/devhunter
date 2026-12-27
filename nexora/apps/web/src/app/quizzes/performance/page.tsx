@@ -44,7 +44,7 @@ export default function QuizPerformancePage() {
     <AppShell>
       <Link href="/quizzes" className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-700 dark:text-brand-300"><ArrowLeft size={15} /> Back to quizzes</Link>
       <h1 className="mt-2 flex items-center gap-2 text-2xl font-extrabold"><ChartLine size={24} className="text-brand-600" /> Quiz performance</h1>
-      <p className="mt-1 text-sm text-ink-700/75 dark:text-mist-200">Accuracy by topic, your weakest areas and what to practise next. Everything is marked on the server, so these numbers cannot be edited from the browser.</p>
+      <p className="mt-1 text-sm text-ink-700/75 dark:text-mist-200">Accuracy by topic, your weakest areas and what to practise next.</p>
 
       {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-200">{error}</p>}
       {!data && !error && <div className="mt-4 grid gap-4 sm:grid-cols-2"><Skeleton className="h-32" /><Skeleton className="h-32" /></div>}

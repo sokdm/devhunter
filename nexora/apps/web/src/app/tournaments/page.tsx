@@ -25,7 +25,7 @@ export default function TournamentsPage() {
   return (
     <AppShell>
       <h1 className="flex items-center gap-2 text-2xl font-extrabold"><Swords size={24} /> Tournaments</h1>
-      <p className="mt-1 text-sm text-ink-700/75 dark:text-mist-200">Daily, weekly, monthly and subject tournaments. Register, sit the paper when it goes live, and results are scored and verified on the server.</p>
+      <p className="mt-1 text-sm text-ink-700/75 dark:text-mist-200">Join daily, weekly, monthly and subject tournaments, then check your score and standing.</p>
       {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-200">{error}</p>}
       {entries.length > 0 && (
         <Card className="mt-5">

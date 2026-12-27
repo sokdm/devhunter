@@ -21,7 +21,7 @@ export default function QuizResultsPage() {
             <Badge tone={data.passed ? "green" : "amber"}>{data.passed ? "Passed" : "Keep practising"}</Badge>
           </div>
           <p className="mt-3 text-4xl font-extrabold">{data.percentage}%</p>
-          <p className="mt-1 text-sm text-ink-700/75 dark:text-mist-200">{data.score} of {data.maxScore} marks. Marked on the server.</p>
+          <p className="mt-1 text-sm text-ink-700/75 dark:text-mist-200">{data.score} of {data.maxScore} marks.</p>
         </Card>
         {data.questions.map((q, i) => (
           <Card key={i}>

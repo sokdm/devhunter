@@ -18,10 +18,9 @@ export default function LearnPage() {
   async function load() {
     setLoading(true); setError("");
     try {
-      const res = await learningApi.courses(subject ? `&subject=${encodeURIComponent(subject)}` : "");
-      const list = (res as unknown as { data?: Course[] }).data ?? [];
+      const list = await learningApi.courses(subject ? `&subject=${encodeURIComponent(subject)}` : "");
       setCourses(list);
-      if (!list.length) setError("No published courses yet. An administrator can add them from the admin console.");
+      if (!list.length) setError("Courses are being prepared. Please check back soon.");
     } catch (loadError) {
       setCourses([]);
       setError(describeRequestFailure(loadError, "The course catalogue could not be loaded."));

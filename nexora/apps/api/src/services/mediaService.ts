@@ -14,7 +14,7 @@ export function isMediaConfigured() {
 export function assertMediaConfigured() {
   if (!isMediaConfigured()) {
     throw serviceUnavailable(
-      "Image uploads are not configured yet. Add CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET to the API service.",
+      "Image uploads are temporarily unavailable. Please try again shortly.",
     );
   }
 }
@@ -86,7 +86,7 @@ export async function uploadImageDataUrl(dataUrl: string, folder: MediaFolder = 
     error?: { message?: string };
   };
   if (!response.ok || !payload.secure_url) {
-    throw serviceUnavailable(`The image service rejected that upload${payload.error?.message ? `: ${payload.error.message}` : "."}`);
+    throw serviceUnavailable("That image could not be uploaded. Please try again shortly.");
   }
   return { url: payload.secure_url, publicId: payload.public_id ?? "", bytes: payload.bytes ?? buffer.byteLength };
 }
@@ -138,7 +138,7 @@ export async function uploadChatAttachment(dataUrl: string): Promise<UploadResul
   }
   const payload = (await response.json().catch(() => ({}))) as { secure_url?: string; public_id?: string; bytes?: number; error?: { message?: string } };
   if (!response.ok || !payload.secure_url) {
-    throw serviceUnavailable(`The media service rejected that attachment${payload.error?.message ? `: ${payload.error.message}` : "."}`);
+    throw serviceUnavailable("That attachment could not be uploaded. Please try again shortly.");
   }
   return { url: payload.secure_url, publicId: payload.public_id ?? "", bytes: payload.bytes ?? buffer.byteLength };
 }

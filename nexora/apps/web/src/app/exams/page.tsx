@@ -11,14 +11,21 @@ interface Exam { id: string; title: string; category: string; subject: string; o
 export default function ExamsPage() {
   const [exams, setExams] = useState<Exam[]>([]);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
   const [registered, setRegistered] = useState<Record<string, boolean>>({});
-  useEffect(() => { learningApi.exams().then((r) => setExams((r as unknown as { data?: Exam[] }).data ?? [])).catch(() => setError("Examinations are unavailable right now.")); }, []);
+  async function load() {
+    setLoading(true); setError("");
+    try { setExams(await learningApi.exams()); }
+    catch (failure) { setExams([]); setError(describeRequestFailure(failure, "Examinations are unavailable right now.")); }
+    finally { setLoading(false); }
+  }
+  useEffect(() => { void load(); }, []);
   return (
     <AppShell>
       <h1 className="text-2xl font-extrabold">Examinations</h1>
-      <p className="mt-1 text-sm text-ink-700/75 dark:text-mist-200">Timed, sectioned examinations with auto-save and automatic submission. All papers here are original Nexora practice sets — not official board papers.</p>
-      {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-200">{error}</p>}
-      {exams.length === 0 && !error ? <div className="mt-6"><Skeleton className="h-40" /></div> : (
+      <p className="mt-1 text-sm text-ink-700/75 dark:text-mist-200">Timed practice exams. Your work saves as you go and submits automatically.</p>
+      {error && <p role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-200"><span>{error}</span><button onClick={() => void load()} className="font-semibold underline">Try again</button></p>}
+      {loading ? <div className="mt-6"><Skeleton className="h-40" /></div> : (
         <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {exams.map((e) => (
             <Card key={e.id} className="flex flex-col">

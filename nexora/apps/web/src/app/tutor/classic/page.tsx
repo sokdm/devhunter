@@ -87,7 +87,7 @@ export default function ClassicTutorPage() {
       method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text }), signal,
     });
-    if (!response.ok) throw new Error("Tessa could not generate speech. Check the OpenRouter TTS model and voice settings.");
+    if (!response.ok) throw new Error("Tessa could not speak that reply. Please try again.");
     const audio = new Audio(URL.createObjectURL(await response.blob()));
     audioRef.current = audio;
     activeSpeakingRef.current = true; setSpeaking(true);
@@ -133,7 +133,7 @@ export default function ClassicTutorPage() {
         body: JSON.stringify({ conversationId, message: text, mode, level, subject: subject || undefined, channel, model: model || undefined }),
         signal: controller.signal,
       });
-      if (!res.ok || !res.body) throw new Error("AI tutor is unavailable. Check that OpenRouter is configured on the API.");
+      if (!res.ok || !res.body) throw new Error("Tessa is temporarily unavailable. Please try again shortly.");
       const reader = res.body.getReader(); const decoder = new TextDecoder();
       let assistantText = ""; let pending = ""; let eventBuffer = "";
       setMessages((m) => [...m, { role: "assistant", content: "" }]);
@@ -203,7 +203,7 @@ export default function ClassicTutorPage() {
           suppressMicRef.current = true;
           const res = await fetchWithSession(`${API_URL}/tutor/transcribe`, { method: "POST", headers: { "Content-Type": audio.type || "audio/webm" }, body: audio });
           const payload = await res.json().catch(() => ({})) as { data?: { text?: string }; error?: { message?: string } };
-          if (!res.ok || !payload.data?.text) throw new Error(payload.error?.message ?? "OpenRouter could not transcribe that audio.");
+          if (!res.ok || !payload.data?.text) throw new Error("Your voice could not be transcribed. Please try again.");
           await send("voice", payload.data.text);
         } catch (e) { if (voiceSessionRef.current) setError(e instanceof Error ? e.message : "Speech transcription failed"); }
         finally {
@@ -221,7 +221,7 @@ export default function ClassicTutorPage() {
   }
   async function toggleVoiceSession() {
     if (voiceSessionRef.current || requestSessionRef.current) { stopVoiceSession(); return; }
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") { setError("This browser cannot capture audio for the OpenRouter voice tutor."); return; }
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") { setError("This browser cannot record audio. You can still type your question."); return; }
     requestSessionRef.current = true;
     let stream: MediaStream;
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
@@ -264,10 +264,10 @@ export default function ClassicTutorPage() {
           </div>
           <div className="flex items-center gap-2">
             <Link href="/tutor" className="rounded-full border border-mist-200 px-3 py-1.5 text-xs font-semibold text-ink-700 hover:bg-mist-100 dark:border-ink-700 dark:text-mist-200 dark:hover:bg-ink-800">← Visual learning engine</Link>
-            <Badge tone={!tutorUnavailable ? "green" : "amber"}>{tutorUnavailable ? "OpenRouter not configured" : "OpenRouter ready"}</Badge>
+            <Badge tone={!tutorUnavailable ? "green" : "amber"}>{tutorUnavailable ? "Tutor unavailable" : "Tutor ready"}</Badge>
           </div>
         </div>
-        {tutorUnavailable && <p role="alert" className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200">Tessa needs the server&apos;s OpenRouter API key. Configure <code>OPENROUTER_API_KEY</code> on the Nexora API service.</p>}
+        {tutorUnavailable && <p role="alert" className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200">Tessa is temporarily unavailable. Please try again shortly.</p>}
         {usage && <p className="text-xs text-ink-700/70 dark:text-mist-200">AI usage today: {usage.used}/{usage.limit} messages ({usage.remaining} remaining)</p>}
         <Card>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -307,7 +307,7 @@ export default function ClassicTutorPage() {
               {speaking && <button onClick={interruptTurn} className="flex items-center gap-2 rounded-full bg-mist-100 px-4 py-2.5 text-sm font-semibold dark:bg-ink-800"><Square size={15} /> Interrupt Tessa</button>}
               {listening && <span className="self-center text-sm text-ink-700/70 dark:text-mist-200">Listening for you...</span>}
             </div>
-            <p className="text-xs text-ink-700/60 dark:text-mist-200">Student speech is transcribed by OpenRouter and Tessa&apos;s replies use ElevenLabs through OpenRouter. Headphones help prevent Tessa&apos;s voice from being picked up as your interruption.</p>
+            <p className="text-xs text-ink-700/60 dark:text-mist-200">Tessa answers out loud. Headphones help her hear when you interrupt.</p>
             <form onSubmit={(e) => { e.preventDefault(); send(voiceSessionRef.current ? "voice" : "text"); }} className="flex gap-2">
               <Input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Ask a question…" aria-label="Ask the AI tutor" className="flex-1" />
               <Button type="submit" disabled={busy || !input.trim()}><Send size={16} /> Send</Button>

@@ -18,9 +18,9 @@ export default function RouteError({ error, reset }: { error: Error & { digest?:
       <span className="grid h-12 w-12 place-items-center rounded-2xl bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300">
         <AlertTriangle size={22} aria-hidden />
       </span>
-      <h1 className="mt-4 text-xl font-extrabold text-ink-900 dark:text-white">This page could not finish loading</h1>
+      <h1 className="mt-4 text-xl font-extrabold text-ink-900 dark:text-white">We hit a snag</h1>
       <p className="mt-1.5 text-sm text-ink-700/75 dark:text-mist-200">
-        Nothing was lost — your progress and answers are saved on the server. Try again, or go back to a page that works.
+        Your saved progress is safe. Please try again, or return to your dashboard.
       </p>
       <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
         <button
@@ -34,7 +34,6 @@ export default function RouteError({ error, reset }: { error: Error & { digest?:
           Go to dashboard
         </Link>
       </div>
-      {error.digest && <p className="mt-4 text-[11px] text-ink-700/45 dark:text-mist-300">Reference: {error.digest}</p>}
     </main>
   );
 }

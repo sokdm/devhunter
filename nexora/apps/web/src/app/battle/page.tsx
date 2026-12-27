@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { AppShell } from "@/components/layout";
 import { Badge, Button, Card, EmptyState, Input, Select } from "@/components/ui";
 import { getCommunitySocket } from "@/lib/community";
@@ -17,11 +17,24 @@ export default function BattlePage() {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [history, setHistory] = useState<any[]>([]);
-  const remaining = useRef(0);
+  const [connected, setConnected] = useState(false);
 
   useEffect(() => {
     gamificationApi.battleHistory().then(setHistory).catch(() => {});
     const socket = getCommunitySocket();
+    setConnected(socket.connected);
+    const onConnect = () => { setConnected(true); setError(""); };
+    const onDisconnect = () => {
+      setConnected(false);
+      setState("idle");
+      setQuestion(null);
+      setBattleId(null);
+      setError("Connection paused. Please reconnect and try again.");
+    };
+    const onConnectError = () => { setConnected(false); setError("Live battles are temporarily unavailable. Check your connection and try again."); };
+    socket.on("connect", onConnect);
+    socket.on("disconnect", onDisconnect);
+    socket.on("connect_error", onConnectError);
     socket.on("battle:queued", () => setState("queued"));
     socket.on("battle:matched", ({ battleId: id }: any) => { setBattleId(id); setState("countdown"); });
     socket.on("battle:join-room", ({ battleId: id }: any) => socket.emit("battle:join-room", { battleId: id }));
@@ -29,15 +42,21 @@ export default function BattlePage() {
     socket.on("battle:question", (q: BattleQuestion) => { setQuestion(q); setFeedback(null); setState("playing"); });
     socket.on("battle:answer-accepted", (r: { correct: boolean }) => setFeedback(r.correct ? "Correct! +100" : "Not quite — the next round starts soon."));
     socket.on("battle:result", (r: any) => { setResult(r); setState("done"); setQuestion(null); });
-    socket.on("error", (e: { message: string }) => setError(e.message));
+    socket.on("error", () => setError("That battle action could not be completed. Please try again."));
     return () => {
+      socket.off("connect", onConnect); socket.off("disconnect", onDisconnect); socket.off("connect_error", onConnectError);
       socket.off("battle:queued"); socket.off("battle:matched"); socket.off("battle:join-room");
       socket.off("battle:countdown"); socket.off("battle:question"); socket.off("battle:answer-accepted");
       socket.off("battle:result"); socket.off("error");
     };
   }, []);
 
-  const find = () => { setError(""); setResult(null); getCommunitySocket().emit("battle:quick", { subject }); };
+  const find = () => {
+    setError(""); setResult(null);
+    const socket = getCommunitySocket();
+    if (!socket.connected) { setConnected(false); setError("Live battles are temporarily unavailable. Check your connection and try again."); return; }
+    socket.emit("battle:quick", { subject });
+  };
   const answer = (option: string) => {
     if (!battleId) return;
     getCommunitySocket().emit("battle:answer", { battleId, answer: option });
@@ -46,16 +65,16 @@ export default function BattlePage() {
   return (
     <AppShell>
       <h1 className="flex items-center gap-2 text-2xl font-extrabold"><Swords size={24} /> Live quiz battles</h1>
-      <p className="mt-1 text-sm text-ink-700/75 dark:text-mist-200">Realtime 1v1 battles over Socket.IO. Questions and answers are validated on the server — late answers never count, and disconnects get a 20-second grace period.</p>
+      <p className="mt-1 text-sm text-ink-700/75 dark:text-mist-200">Challenge another learner to a quick one-on-one quiz. Answer each question before time runs out and see who scores highest.</p>
       {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-200">{error}</p>}
       <Card className="mt-5">
         {state === "idle" && (
-          <div className="flex flex-wrap gap-2">
-            <Select value={subject} onChange={(e) => setSubject(e.target.value)}>
+          <div className="flex w-full flex-col gap-2 sm:flex-row">
+            <Select className="sm:w-auto sm:min-w-52" value={subject} onChange={(e) => setSubject(e.target.value)}>
               <option value="General">General</option><option value="Mathematics">Mathematics</option><option value="Science">Science</option>
               <option value="Programming">Programming</option><option value="English">English</option><option value="Biology">Biology</option>
             </Select>
-            <Button onClick={find}>Find opponent</Button>
+            <Button className="w-full sm:w-auto" disabled={!connected} onClick={find}>Find opponent</Button>
           </div>
         )}
         {state === "queued" && <p className="font-semibold">Waiting for an opponent in {subject}…</p>}

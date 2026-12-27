@@ -39,7 +39,7 @@ export default function LeaderboardPage() {
   return (
     <AppShell>
       <h1 className="flex items-center gap-2 text-2xl font-extrabold"><Trophy size={24} /> Leaderboards</h1>
-      <p className="mt-1 text-sm text-ink-700/75 dark:text-mist-200">Rankings are calculated on the server from validated XP. Weekly points reset every Monday — lifetime XP and levels never do.</p>
+      <p className="mt-1 text-sm text-ink-700/75 dark:text-mist-200">Rankings use your earned XP. Weekly points reset every Monday; lifetime XP and levels stay with you.</p>
       {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-200">{error}</p>}
       <div className="mt-5 flex flex-wrap gap-2">
         {TABS.map((t) => <Button key={t.key} variant={tab === t.key ? "primary" : "secondary"} onClick={() => { setTab(t.key); load(t.key); }}>{t.label}</Button>)}

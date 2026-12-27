@@ -38,7 +38,7 @@ export default function TournamentDetailPage() {
         <span><Clock size={13} className="inline" /> {t.timeLimitSeconds}s · pass mark {t.passMark}%</span>
       </p>
       {t.description && <p className="mt-3 max-w-2xl text-sm text-ink-700/80 dark:text-mist-200">{t.description}</p>}
-      <p className="mt-3 text-sm text-ink-700/70 dark:text-mist-200">{t.participantCount} / {t.maxParticipants} participants. Eligibility: level {t.eligibility?.minLevel ?? 1}+{t.eligibility?.requiresVerifiedEmail ? " · verified email" : ""}{t.eligibility?.countries?.length ? ` · ${t.eligibility.countries.join(", ")}` : ""}. Answers are marked on the server only.</p>
+      <p className="mt-3 text-sm text-ink-700/70 dark:text-mist-200">{t.participantCount} / {t.maxParticipants} participants. Entry requires level {t.eligibility?.minLevel ?? 1}+{t.eligibility?.requiresVerifiedEmail ? " · verified email" : ""}{t.eligibility?.countries?.length ? ` · ${t.eligibility.countries.join(", ")}` : ""}.</p>
       {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-200">{error}</p>}
       {result && <Card className="mt-5"><p className="font-bold">Result: {result.percentage}% ({result.correct}/{result.total}) — {result.status}</p><p className="mt-1 text-sm text-ink-700/70 dark:text-mist-200">XP was awarded by the server according to your configured rules.</p></Card>}
       {!paper && (

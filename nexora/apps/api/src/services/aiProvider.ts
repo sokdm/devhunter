@@ -178,7 +178,7 @@ export async function completeChat(options: ChatOptions): Promise<ChatResult> {
   const order: TutorProvider[] = [preferred, ...configuredProviders().filter((provider) => provider !== preferred)];
   const usable = order.filter((provider) => configuredProviders().includes(provider));
   if (!usable.length) {
-    throw serviceUnavailable("AI tutoring is not configured yet. Add an OpenRouter, Gemini or OpenAI API key in the server environment.");
+    throw serviceUnavailable("Tessa is temporarily unavailable. Please try again shortly.");
   }
 
   const attempts: ChatResult["attempts"] = [];
@@ -197,7 +197,7 @@ export async function completeChat(options: ChatOptions): Promise<ChatResult> {
       attempts.push({ provider, model, error: message });
     }
   }
-  throw serviceUnavailable(`The AI tutor is unavailable right now (${attempts.map((attempt) => `${PROVIDER_LABEL[attempt.provider]}: ${attempt.error}`).join("; ")}).`);
+  throw serviceUnavailable("Tessa is temporarily unavailable. Please try again shortly.");
 }
 
 /* ---------------------------------------------------------------- streaming */
@@ -217,7 +217,7 @@ export async function* streamChat(options: StreamChatOptions): AsyncGenerator<st
   const available = configuredProviders();
   const order = [preferred, ...available.filter((provider) => provider !== preferred)].filter((provider) => available.includes(provider));
   if (!order.length) {
-    throw serviceUnavailable("AI tutoring is not configured yet. Add an OpenRouter, Gemini or OpenAI API key in the server environment.");
+    throw serviceUnavailable("Tessa is temporarily unavailable. Please try again shortly.");
   }
 
   let lastError: unknown;
@@ -236,7 +236,7 @@ export async function* streamChat(options: StreamChatOptions): AsyncGenerator<st
       lastError = error;
     }
   }
-  throw serviceUnavailable(`The AI tutor is unavailable right now (${lastError instanceof Error ? lastError.message : "all providers failed"}).`);
+  throw serviceUnavailable("Tessa is temporarily unavailable. Please try again shortly.");
 }
 
 async function* streamFromProvider(provider: TutorProvider, model: string, options: StreamChatOptions): AsyncGenerator<string> {
@@ -343,9 +343,9 @@ export interface ImageOptions {
 
 export async function generateImage(prompt: string, options: ImageOptions = {}): Promise<GeneratedImage> {
   const model = (options.model || env.GEMINI_IMAGE_MODEL || "").trim();
-  if (!model) throw serviceUnavailable("Image generation is switched off (GEMINI_IMAGE_MODEL is empty).");
+  if (!model) throw serviceUnavailable("Visual generation is temporarily unavailable. Please try again shortly.");
   if (!env.OPENROUTER_API_KEY && !env.GEMINI_API_KEY) {
-    throw serviceUnavailable("Image generation needs OPENROUTER_API_KEY (or GEMINI_API_KEY) in the API environment.");
+    throw serviceUnavailable("Visual generation is temporarily unavailable. Please try again shortly.");
   }
 
   const failures: string[] = [];
@@ -369,7 +369,7 @@ export async function generateImage(prompt: string, options: ImageOptions = {}):
     }
   }
 
-  throw serviceUnavailable(`Image generation failed (${failures.join("; ")}).`);
+  throw serviceUnavailable("Visual generation is temporarily unavailable. Please try again shortly.");
 }
 
 /** `google/<id>` for OpenRouter, bare `<id>` for the Gemini API. */

@@ -307,7 +307,7 @@ export async function ensureBankQuestions(req: BankRequest): Promise<BankResult>
 
     if (!configuredProviders().length) {
       if (reused.length) return { questions: reused, reused: reused.length, generated: 0, rejected: 0, reason: "ai_unconfigured" };
-      throw serviceUnavailable("Quiz generation needs an AI key. Add OPENROUTER_API_KEY or GEMINI_API_KEY on the API service.");
+      throw serviceUnavailable("We could not prepare questions right now. Please try again shortly.");
     }
 
     const missing = wanted - reused.length;

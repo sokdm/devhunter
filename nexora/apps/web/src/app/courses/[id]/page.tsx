@@ -38,7 +38,7 @@ export default function CoursePathPage() {
           </Card>
         ))}
       </div>
-      <p className="mt-6 text-xs text-ink-700/60 dark:text-mist-200">Lessons unlock only when their prerequisites are completed — the rule is enforced by the server.</p>
+      <p className="mt-6 text-xs text-ink-700/60 dark:text-mist-200">Complete the earlier lessons to unlock the next ones.</p>
     </AppShell>
   );
 }

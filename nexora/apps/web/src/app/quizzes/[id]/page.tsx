@@ -211,7 +211,7 @@ export default function TriviaPlayerPage() {
           </button>
         </div>
 
-        <p className="text-center text-[11px] text-ink-700/50 dark:text-mist-300">Correct answers are revealed on the results screen. Marking happens on the server.</p>
+        <p className="text-center text-[11px] text-ink-700/50 dark:text-mist-300">Correct answers and explanations appear after you submit.</p>
       </div>
     </AppShell>
   );

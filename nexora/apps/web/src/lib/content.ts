@@ -37,7 +37,7 @@ export const FAQS = [
   { q: "Do I need to install an app?", a: "No. Nexora runs in any modern browser. On supported devices you can install it to your home screen like an app — it is a Progressive Web App, not a separate App Store release." },
   { q: "What devices are supported?", a: "Phones, tablets, laptops and desktops. The interface adapts to your screen." },
   { q: "Are competitions real?", a: "Yes — competitions are organised by Nexora with published rules, start times and formats. Winners are only announced after a competition closes; we never invent results." },
-  { q: "How does the AI tutor work?", a: "The AI tutor uses a secure model gateway. It explains concepts step by step and never writes assessed work for you." },
+  { q: "How does the AI tutor work?", a: "Tessa explains concepts step by step and helps you practise without completing assessed work for you." },
   { q: "Can I control what others see?", a: "Yes. Privacy settings control whether your country, streak, rankings and achievements are visible, and how public your profile is." },
   { q: "What languages are supported?", a: "English is the first interface language, with preferred-language selection at onboarding. More locales arrive in later releases." },
 ];

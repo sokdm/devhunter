@@ -190,7 +190,7 @@ export default function ProfilePage() {
                       </div>
                       {uploadsConfigured === false && (
                         <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">
-                          Photo uploads are not configured on this server yet — an administrator needs to add the Cloudinary keys to the API.
+                          Photo uploads are temporarily unavailable. Please try again later.
                         </p>
                       )}
                     </div>

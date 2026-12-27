@@ -7,7 +7,7 @@ export function isAiConfigured() {
   return Boolean(env.OPENROUTER_API_KEY);
 }
 export function assertAiConfigured() {
-  if (!isAiConfigured()) throw serviceUnavailable("AI tutoring is not configured yet (OpenRouter API key missing).");
+  if (!isAiConfigured()) throw serviceUnavailable("Tessa is temporarily unavailable. Please try again shortly.");
 }
 export async function chatCompletion(messages: { role: "system" | "user" | "assistant"; content: string }[]) {
   assertAiConfigured();
@@ -16,7 +16,7 @@ export async function chatCompletion(messages: { role: "system" | "user" | "assi
     headers: { Authorization: `Bearer ${env.OPENROUTER_API_KEY}`, "Content-Type": "application/json", "X-Title": "Nexora" },
     body: JSON.stringify({ model: env.OPENROUTER_MODEL, messages }),
   });
-  if (!res.ok) throw serviceUnavailable(`AI gateway returned ${res.status}`);
+  if (!res.ok) throw serviceUnavailable("Tessa is temporarily unavailable. Please try again shortly.");
   const json = (await res.json()) as { choices?: { message?: { content?: string } }[] };
   return json.choices?.[0]?.message?.content ?? "";
 }

@@ -28,7 +28,7 @@ async function proxy(request: Request, context: { params: Promise<{ path?: strin
     return jsonError(
       503,
       "API_NOT_CONFIGURED",
-      "The Nexora API is not configured on this web service. Set API_URL (for example https://your-api.onrender.com) and restart the web service.",
+      "Nexora is temporarily unavailable. Please try again shortly.",
     );
   }
 
@@ -72,7 +72,7 @@ async function proxy(request: Request, context: { params: Promise<{ path?: strin
     const aborted = request.signal.aborted;
     if (!aborted) console.error("[api-proxy] upstream request failed:", error instanceof Error ? error.message : error);
     if (aborted) return new NextResponse(null, { status: 499 });
-    return jsonError(502, "API_UNREACHABLE", "Nexora could not reach the API service. Please try again in a moment.");
+    return jsonError(502, "API_UNREACHABLE", "Nexora is temporarily unavailable. Please try again shortly.");
   }
 
   const responseHeaders = forwardResponseHeaders(upstream.headers);

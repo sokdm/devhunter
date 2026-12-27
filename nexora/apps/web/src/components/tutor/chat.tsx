@@ -380,10 +380,10 @@ export function TutorChat() {
         connection === "signed_out"
           ? "Sign in to ask Tessa a question — your lessons and progress are stored in your account."
           : connection === "ai_unconfigured"
-            ? "The AI tutor is not ready on the server yet. An administrator needs to check the OpenRouter configuration."
+            ? "Tessa is temporarily unavailable. Please try again shortly."
             : connection === "checking"
-              ? "Still connecting to the Nexora API. Please try again in a moment."
-              : "The tutor cannot reach the Nexora API right now. Please try again shortly.",
+              ? "Connecting to Tessa…"
+              : "Tessa cannot connect right now. Please try again shortly.",
       );
       return;
     }
@@ -890,22 +890,16 @@ export function TutorChat() {
                     </>
                   ) : connection === "ai_unconfigured" ? (
                     <>
-                      <p className="text-sm font-semibold">The AI tutor is not ready on the server</p>
-                      <p className="mt-0.5 text-xs">
-                        The API is reachable but OpenRouter is not answering. Check <code>OPENROUTER_API_KEY</code> and the API service logs.
-                      </p>
+                        <p className="text-sm font-semibold">Tessa is temporarily unavailable</p>
+                      <p className="mt-0.5 text-xs">Please try again shortly.</p>
                       <button type="button" onClick={() => void retryConnection()} className="mt-2 rounded-full border border-amber-300 px-3 py-1 text-[11px] font-semibold hover:bg-amber-100 dark:border-amber-800 dark:hover:bg-amber-950/60">
                         Check again
                       </button>
                     </>
                   ) : (
                     <>
-                      <p className="text-sm font-semibold">Nexora can&apos;t reach its API right now</p>
-                      <p className="mt-0.5 text-xs">
-                        {connectionDetail || "The API did not respond."}{" "}
-                        If you manage this deployment, make sure the API service is running and that the web service has{" "}
-                        <code>API_URL</code> set to the API&apos;s public URL, then restart it.
-                      </p>
+                      <p className="text-sm font-semibold">Tessa can&apos;t connect right now</p>
+                      <p className="mt-0.5 text-xs">We couldn&apos;t connect just now. Check your internet connection and try again.</p>
                       <button type="button" onClick={() => void retryConnection()} className="mt-2 rounded-full border border-amber-300 px-3 py-1 text-[11px] font-semibold hover:bg-amber-100 dark:border-amber-800 dark:hover:bg-amber-950/60">
                         Try again
                       </button>
@@ -1100,7 +1094,7 @@ export function TutorChat() {
                           : connection === "signed_out"
                             ? "Sign in to ask Tessa a question"
                             : connection === "unreachable"
-                              ? "Waiting for the Nexora API…"
+                              ? "Connecting to Tessa…"
                               : connection === "checking"
                                 ? "Connecting…"
                                 : "Ask Tessa…"
@@ -1133,7 +1127,7 @@ export function TutorChat() {
                 {recording && <p className="px-2 pb-1 text-[11px] font-semibold text-red-600 dark:text-red-300">Recording {String(Math.floor(seconds / 60)).padStart(2, "0")}:{String(seconds % 60).padStart(2, "0")} — tap the square to send</p>}
               </form>
               <p className="mt-1.5 hidden px-1 text-center text-[10px] text-ink-700/50 dark:text-mist-200/50 sm:block">
-                Tessa teaches, never does assessed work for you. Voice transcription uses OpenRouter; check important answers against your textbook.
+                Tessa helps you learn step by step and does not complete assessed work for you. Check important answers against your textbook.
               </p>
             </div>
           </div>
