@@ -74,9 +74,9 @@ describe("trivia round player", () => {
     expect(screen.getByText("Question 2 of 2")).toBeInTheDocument();
   });
 
-  it("asks the student to sign in when the round cannot start", async () => {
+  it("shows a useful load error when the round cannot start", async () => {
     startQuiz.mockRejectedValue(new Error("401"));
     render(<TriviaPlayerPage />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Sign in to play this trivia round.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("This quiz could not be loaded.");
   });
 });

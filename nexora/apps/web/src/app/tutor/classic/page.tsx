@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { CLIENT_API_BASE } from "@/lib/api-base";
+import { CLIENT_API_BASE, fetchWithSession } from "@/lib/api-base";
 import Link from "next/link";
 import { AppShell } from "@/components/layout";
 import { Badge, Button, Card, Input, Label, Select } from "@/components/ui";
@@ -12,7 +12,7 @@ interface ChatMessage { id?: string; role: "user" | "assistant"; content: string
 interface TutorModel { id: string; name?: string; contextLength?: number; premium: boolean; isDefault: boolean }
 
 async function apiJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, { credentials: "include", headers: { "Content-Type": "application/json" }, ...init });
+  const res = await fetchWithSession(`${API_URL}${path}`, { headers: { "Content-Type": "application/json" }, ...init });
   const j = (await res.json().catch(() => ({}))) as { success?: boolean; data?: T; error?: { message?: string } };
   if (!res.ok || j.success === false) throw new Error(j.error?.message ?? `Request failed (${res.status})`);
   return j.data as T;
@@ -83,7 +83,7 @@ export default function ClassicTutorPage() {
   }
 
   async function speakChunk(text: string, signal: AbortSignal) {
-    const response = await fetch(`${API_URL}/tutor/speech`, {
+    const response = await fetchWithSession(`${API_URL}/tutor/speech`, {
       method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text }), signal,
     });
@@ -128,7 +128,7 @@ export default function ClassicTutorPage() {
     setMessages((m) => [...m, { role: "user", content: text }]);
     setInput("");
     try {
-      const res = await fetch(`${API_URL}/tutor/messages/stream`, {
+      const res = await fetchWithSession(`${API_URL}/tutor/messages/stream`, {
         method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ conversationId, message: text, mode, level, subject: subject || undefined, channel, model: model || undefined }),
         signal: controller.signal,
@@ -201,7 +201,7 @@ export default function ClassicTutorPage() {
       void (async () => {
         try {
           suppressMicRef.current = true;
-          const res = await fetch(`${API_URL}/tutor/transcribe`, { method: "POST", credentials: "include", headers: { "Content-Type": audio.type || "audio/webm" }, body: audio });
+          const res = await fetchWithSession(`${API_URL}/tutor/transcribe`, { method: "POST", headers: { "Content-Type": audio.type || "audio/webm" }, body: audio });
           const payload = await res.json().catch(() => ({})) as { data?: { text?: string }; error?: { message?: string } };
           if (!res.ok || !payload.data?.text) throw new Error(payload.error?.message ?? "OpenRouter could not transcribe that audio.");
           await send("voice", payload.data.text);

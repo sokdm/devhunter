@@ -1,9 +1,10 @@
 "use client";
 import { useEffect, useState } from "react";
-import { CLIENT_API_BASE } from "@/lib/api-base";
+import { CLIENT_API_BASE, fetchWithSession } from "@/lib/api-base";
 import { AppShell } from "@/components/layout";
 import { Button, Card, EmptyState } from "@/components/ui";
 import { learningApi } from "@/lib/learning";
+import { describeRequestFailure } from "@/lib/api";
 const API_URL = CLIENT_API_BASE;
 
 interface Notif { id: string; type: string; title: string; body: string; read: boolean; createdAt: string }
@@ -19,8 +20,8 @@ export default function NotificationsPage() {
   const [prefs, setPrefs] = useState<Record<string, boolean>>({});
   const [error, setError] = useState("");
   useEffect(() => {
-    learningApi.notifications().then(setItems).catch(() => setError("Sign in to view notifications."));
-    fetch(`${API_URL}/notifications/preferences`, { credentials: "include" }).then((r) => r.json()).then((j) => setPrefs(j.data ?? {})).catch(() => {});
+    learningApi.notifications().then(setItems).catch((error) => setError(describeRequestFailure(error, "Notifications could not be loaded.")));
+    fetchWithSession(`${API_URL}/notifications/preferences`).then((r) => r.json()).then((j) => setPrefs(j.data ?? {})).catch(() => {});
   }, []);
   return (
     <AppShell>
@@ -43,7 +44,7 @@ export default function NotificationsPage() {
         </Card>
         <Card>
           <h2 className="font-bold">Notification preferences</h2>
-          <form className="mt-4 space-y-3" onSubmit={async (e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); const body: Record<string, boolean> = {}; PREFS.forEach((p) => { body[p.key] = fd.get(p.key) === "on"; }); await fetch(`${API_URL}/notifications/preferences`, { method: "PATCH", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); setPrefs(body); }}>
+          <form className="mt-4 space-y-3" onSubmit={async (e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); const body: Record<string, boolean> = {}; PREFS.forEach((p) => { body[p.key] = fd.get(p.key) === "on"; }); await fetchWithSession(`${API_URL}/notifications/preferences`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); setPrefs(body); }}>
             {PREFS.map((p) => <label key={p.key} className="flex items-center justify-between text-sm"><span>{p.label}</span><input type="checkbox" name={p.key} defaultChecked={prefs[p.key] !== false} className="h-4 w-4 accent-brand-600" /></label>)}
             <Button type="submit">Save preferences</Button>
           </form>

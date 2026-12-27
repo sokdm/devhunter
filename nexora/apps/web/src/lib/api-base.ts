@@ -14,6 +14,26 @@
 /** Browser-facing prefix (same origin, served by the API proxy route). */
 export const CLIENT_API_BASE = "/api/v1";
 
+let refreshRequest: Promise<boolean> | null = null;
+const NO_AUTO_REFRESH = ["/auth/login", "/auth/register", "/auth/refresh", "/auth/verify-email", "/auth/forgot-password", "/auth/reset-password", "/auth/mfa/verify"];
+
+async function rotateSession(): Promise<boolean> {
+  if (!refreshRequest) {
+    refreshRequest = fetch(`${CLIENT_API_BASE}/auth/refresh`, {
+      method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: "{}",
+    }).then((response) => response.ok).catch(() => false).finally(() => { refreshRequest = null; });
+  }
+  return refreshRequest;
+}
+
+/** Retry a cookie-authenticated API request once after rotating an expired access token. */
+export async function fetchWithSession(url: string, init?: RequestInit): Promise<Response> {
+  const send = () => fetch(url, { credentials: "include", ...init });
+  const response = await send();
+  if (response.status !== 401 || NO_AUTO_REFRESH.some((path) => url.includes(path))) return response;
+  return await rotateSession() ? send() : response;
+}
+
 const SERVER_ENV_KEYS = ["API_URL", "API_BASE_URL", "BACKEND_URL", "NEXT_PUBLIC_API_URL", "NEXT_PUBLIC_API_BASE_URL"] as const;
 
 /**

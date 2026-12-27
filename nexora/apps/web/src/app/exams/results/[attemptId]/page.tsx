@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { CLIENT_API_BASE } from "@/lib/api-base";
+import { CLIENT_API_BASE, fetchWithSession } from "@/lib/api-base";
 import { useParams } from "next/navigation";
 import { AppShell } from "@/components/layout";
 import { Badge, Card, Skeleton } from "@/components/ui";
@@ -10,7 +10,7 @@ export default function ExamResultsPage() {
   const [data, setData] = useState<{ percentage: number; score: number; maxScore: number; passed: boolean; manuallyMarked: boolean; status: string } | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
-    fetch(`${API_URL}/exams/attempts/${attemptId}`, { credentials: "include" }).then(async (r) => {
+    fetchWithSession(`${API_URL}/exams/attempts/${attemptId}`).then(async (r) => {
       const j = await r.json();
       if (!r.ok) throw new Error(j.error?.message ?? "Not found");
       setData(j.data);

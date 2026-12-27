@@ -7,8 +7,7 @@ import { DailyChallengeCard } from "@/components/quiz/DailyChallengeCard";
 import { Avatar, Badge, Button, Card, EmptyState, ErrorState, ProgressBar, Skeleton } from "@/components/ui";
 import { ArrowUpRight, Bot, Flame, Rocket, Sparkles, Trophy, Users, Zap } from "lucide-react";
 import type { DashboardData } from "@nexora/shared";
-import { api, authApi, type SessionUser } from "@/lib/api";
-import { DEMO_DASHBOARD } from "@/lib/mock";
+import { api, authApi, describeRequestFailure, type SessionUser } from "@/lib/api";
 import GamificationCard from "@/components/GamificationCard";
 
 
@@ -27,9 +26,9 @@ export default function DashboardPage() {
       // API envelope is unwrapped by api.get, so res is the dashboard payload itself.
       const payload = (res as unknown as { data?: DashboardData })?.data ?? (res as unknown as DashboardData);
       setData(payload); setIsDemo(payload.source === "demo");
-    } catch {
-      setData(DEMO_DASHBOARD); setIsDemo(true);
-      setError("Could not reach the API — showing clearly-labelled demo data.");
+    } catch (cause) {
+      setData(null); setIsDemo(false);
+      setError(describeRequestFailure(cause, "Your dashboard could not be loaded. Check the API connection and try again."));
     } finally { setLoading(false); }
   }
   useEffect(() => { load(); }, []);
@@ -49,10 +48,10 @@ export default function DashboardPage() {
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <Avatar name={data?.greetingName ?? "N"} size={56} />
+            <Avatar name={data?.greetingName ?? user?.displayName ?? "N"} size={56} />
             <div>
-              <h1 className="text-2xl font-extrabold">Welcome back{data ? `, ${data.greetingName}` : ""}</h1>
-              <p className="text-sm text-ink-700/75 dark:text-mist-200">{isDemo ? "Demo preview — sign in with a real account for your data." : "Here is your day at a glance."}</p>
+              <h1 className="text-2xl font-extrabold">{data ? `Welcome back, ${data.greetingName}` : user ? `Welcome back, ${user.displayName}` : "Your learning dashboard"}</h1>
+              <p className="text-sm text-ink-700/75 dark:text-mist-200">{data ? isDemo ? "Demo preview data." : "Here is your day at a glance." : "Your learning progress will appear here."}</p>
             </div>
           </div>
           <Button href="/dashboard" variant="secondary"><Bot size={17} /> Ask the AI tutor</Button>
@@ -64,7 +63,7 @@ export default function DashboardPage() {
           </p>
         )}
 
-        {error && <p role="alert" className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200">{error}</p>}
+        {error && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200"><span>{error}</span><button onClick={() => void load()} className="font-semibold underline">Try again</button></div>}
 
         <GamificationCard />
         {loading && <div className="grid gap-4 sm:grid-cols-4"><Skeleton className="h-28" /><Skeleton className="h-28" /><Skeleton className="h-28" /><Skeleton className="h-28" /></div>}

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { AppShell } from "@/components/layout";
 import { Avatar, Badge, Button, Card, EmptyState, Input, Select } from "@/components/ui";
 import { communityApi, type GroupData } from "@/lib/community";
+import { describeRequestFailure } from "@/lib/api";
 import { BadgeCheck, Compass, Search, Users } from "lucide-react";
 
 export default function DiscoverPage() {
@@ -17,7 +18,7 @@ export default function DiscoverPage() {
 
   const load = () => {
     communityApi.discoverStudents({ ...(q ? { q } : {}), ...(subject ? { subject } : {}), ...(country ? { country } : {}), ...(interest ? { interest } : {}) })
-      .then(setStudents).catch(() => setError("Sign in to discover students."));
+      .then(setStudents).catch((error) => setError(describeRequestFailure(error, "Students could not be loaded.")));
     communityApi.discoverGroups({ ...(subject ? { subject } : {}) }).then(setGroups).catch(() => {});
   };
   useEffect(load, []);

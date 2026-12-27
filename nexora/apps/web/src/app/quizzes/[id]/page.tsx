@@ -6,6 +6,7 @@ import { AppShell } from "@/components/layout";
 import { Skeleton } from "@/components/ui";
 import { QuestionInput } from "@/components/QuestionPlayer";
 import { learningApi, type SafeQuestion } from "@/lib/learning";
+import { describeRequestFailure } from "@/lib/api";
 import { Check, Flame, Lock, SkipForward, Sparkles, Timer, X } from "lucide-react";
 
 const QUESTION_SECONDS = 25;
@@ -42,7 +43,7 @@ export default function TriviaPlayerPage() {
         setQuizSecondsLeft(Math.max(0, Math.floor((new Date(r.deadline ?? Date.now()).getTime() - Date.now()) / 1000)));
         setQuestionSeconds(Math.max(10, Math.round(r.timeLimitSeconds / Math.max(1, r.questions.length))));
       }
-    }).catch(() => setError("Sign in to play this trivia round.")).finally(() => setLoaded(true));
+    }).catch((error) => setError(describeRequestFailure(error, "This quiz could not be loaded."))).finally(() => setLoaded(true));
   }, [id]);
 
   const persist = useCallback((next: Record<string, unknown>) => {

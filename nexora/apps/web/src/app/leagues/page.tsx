@@ -4,6 +4,7 @@ import Link from "next/link";
 import { AppShell } from "@/components/layout";
 import { Avatar, Badge, Card, EmptyState } from "@/components/ui";
 import { gamificationApi } from "@/lib/gamification";
+import { describeRequestFailure } from "@/lib/api";
 import { Crown, Medal } from "lucide-react";
 
 const LEAGUES = [
@@ -22,7 +23,7 @@ export default function LeaguesPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    gamificationApi.myLeague().then(setMine).catch(() => setError("Sign in to see your league."));
+    gamificationApi.myLeague().then(setMine).catch((error) => setError(describeRequestFailure(error, "Your league could not be loaded.")));
     gamificationApi.leagueStandings("bronze").then(setStandings).catch(() => {});
   }, []);
   const pick = (key: string) => { setSelected(key); gamificationApi.leagueStandings(key).then(setStandings).catch(() => {}); };

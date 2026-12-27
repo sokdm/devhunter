@@ -4,6 +4,7 @@ import Link from "next/link";
 import { AppShell } from "@/components/layout";
 import { Avatar, Button, Card, EmptyState, Input } from "@/components/ui";
 import { communityApi, type PublicUser } from "@/lib/community";
+import { describeRequestFailure } from "@/lib/api";
 import { UserPlus, Users, Inbox, Send } from "lucide-react";
 
 export default function FriendsPage() {
@@ -15,7 +16,7 @@ export default function FriendsPage() {
   const [error, setError] = useState("");
 
   const load = () => {
-    communityApi.friends().then(setFriends).catch(() => setError("Sign in to manage friends."));
+    communityApi.friends().then(setFriends).catch((error) => setError(describeRequestFailure(error, "Friends could not be loaded.")));
     communityApi.friendRequests("incoming").then(setIncoming).catch(() => {});
     communityApi.friendRequests("sent").then(setSent).catch(() => {});
   };

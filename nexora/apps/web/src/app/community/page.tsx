@@ -4,6 +4,7 @@ import Link from "next/link";
 import { AppShell } from "@/components/layout";
 import { Badge, Button, Card, EmptyState } from "@/components/ui";
 import { communityApi, type Channel, type CommunityOverview, type GroupData } from "@/lib/community";
+import { describeRequestFailure } from "@/lib/api";
 import { BadgeCheck, Hash, Users, UserPlus, Compass, MessagesSquare, Megaphone, Dot } from "lucide-react";
 
 export default function CommunityHub() {
@@ -24,7 +25,7 @@ export default function CommunityHub() {
   }, []);
 
   useEffect(() => {
-    communityApi.channels().then(setChannels).catch(() => setError("Sign in to view the community."));
+    communityApi.channels().then(setChannels).catch((error) => setError(describeRequestFailure(error, "The community could not be loaded.")));
     communityApi.myGroups().then(setMyGroups).catch(() => {});
     communityApi.friends().then((f) => setFriendsCount(f.length)).catch(() => {});
     const loadOverview = () => communityApi.overview().then(setOverview).catch(() => {});

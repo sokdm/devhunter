@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { AppShell } from "@/components/layout";
 import { Badge, Card, EmptyState } from "@/components/ui";
 import { gamificationApi } from "@/lib/gamification";
+import { describeRequestFailure } from "@/lib/api";
 import { Gift } from "lucide-react";
 import { DailyTasks } from "@/components/DailyTasks";
 
@@ -16,7 +17,7 @@ export default function RewardsPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    gamificationApi.myRewards().then(setRewards).catch(() => setError("Sign in to view rewards."));
+    gamificationApi.myRewards().then(setRewards).catch((error) => setError(describeRequestFailure(error, "Rewards could not be loaded.")));
     gamificationApi.prizes().then(setPrizes).catch(() => {});
   }, []);
 

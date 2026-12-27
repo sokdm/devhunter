@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { AppShell } from "@/components/layout";
 import { Badge, Button, Card, EmptyState, Input, TextArea } from "@/components/ui";
 import { communityApi } from "@/lib/community";
+import { describeRequestFailure } from "@/lib/api";
 import { Ban, Flag, Gavel, ShieldAlert } from "lucide-react";
 
 export default function ModerationPage() {
@@ -15,7 +16,7 @@ export default function ModerationPage() {
   const [error, setError] = useState("");
 
   const load = () => {
-    communityApi.myBlocks().then(setBlocks).catch(() => setError("Sign in to manage blocks."));
+    communityApi.myBlocks().then(setBlocks).catch((error) => setError(describeRequestFailure(error, "Blocked accounts could not be loaded.")));
     communityApi.moderationReports().then((r) => { setReports(r); setIsModerator(true); }).catch(() => setIsModerator(false));
     communityApi.auditLog().then(setAudit).catch(() => {});
   };

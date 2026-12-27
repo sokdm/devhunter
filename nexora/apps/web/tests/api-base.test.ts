@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { CLIENT_API_BASE, buildUpstreamUrl, normalizeApiBase, resolveUpstreamApiBase } from "@/lib/api-base";
+import { describe, expect, it, vi } from "vitest";
+import { CLIENT_API_BASE, buildUpstreamUrl, fetchWithSession, normalizeApiBase, resolveUpstreamApiBase } from "@/lib/api-base";
 
 describe("api base resolution", () => {
   it("always talks to the browser through the same-origin proxy", () => {
@@ -30,5 +30,34 @@ describe("api base resolution", () => {
       "https://api.example.com/api/v1/tutor/lessons/abc?limit=2",
     );
     expect(buildUpstreamUrl("https://api.example.com/api/v1", [])).toBe("https://api.example.com/api/v1/");
+  });
+
+  it("rotates an expired access cookie and retries the original request once", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(new Response("ok", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const response = await fetchWithSession("/api/v1/tutor/models");
+      expect(response.status).toBe(200);
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(fetchMock.mock.calls[1][0]).toBe("/api/v1/auth/refresh");
+      expect(fetchMock.mock.calls[2][0]).toBe("/api/v1/tutor/models");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("does not try refresh when login credentials are rejected", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(new Response(null, { status: 401 }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const response = await fetchWithSession("/api/v1/auth/login", { method: "POST" });
+      expect(response.status).toBe(401);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

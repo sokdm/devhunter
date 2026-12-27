@@ -4,6 +4,7 @@ import Link from "next/link";
 import { AppShell } from "@/components/layout";
 import { Badge, Button, Card, EmptyState, Input, Select, TextArea } from "@/components/ui";
 import { communityApi, type GroupData } from "@/lib/community";
+import { describeRequestFailure } from "@/lib/api";
 import { Plus, Search, Users } from "lucide-react";
 
 export default function GroupsPage() {
@@ -16,7 +17,7 @@ export default function GroupsPage() {
   const [error, setError] = useState("");
 
   const load = () => {
-    communityApi.groups({ ...(query ? { q: query } : {}), ...(category ? { category } : {}) }).then(setGroups).catch(() => setError("Sign in to browse groups."));
+    communityApi.groups({ ...(query ? { q: query } : {}), ...(category ? { category } : {}) }).then(setGroups).catch((error) => setError(describeRequestFailure(error, "Groups could not be loaded.")));
     communityApi.myGroups().then(setMine).catch(() => {});
   };
   useEffect(load, []);

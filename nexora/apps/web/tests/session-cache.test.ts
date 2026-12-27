@@ -51,10 +51,14 @@ describe("session lookups", () => {
   });
 
   it("does not cache a failed lookup", async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse({ success: false, error: { code: "UNAUTHORISED", message: "Sign in" } }, 401));
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ success: false, error: { code: "UNAUTHORISED", message: "Sign in" } }, 401))
+      .mockResolvedValueOnce(jsonResponse({ success: false, error: { code: "UNAUTHORISED", message: "Sign in" } }, 401));
     await expect(authApi.me()).rejects.toThrow(/Sign in/i);
     await authApi.me();
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(String(fetchMock.mock.calls[1][0])).toContain("/auth/refresh");
+    expect(String(fetchMock.mock.calls[2][0])).toContain("/auth/me");
   });
 
   it("surfaces validation details from the API in the error message", async () => {

@@ -1,4 +1,4 @@
-import { CLIENT_API_BASE } from "./api-base";
+import { CLIENT_API_BASE, fetchWithSession } from "./api-base";
 import { io, type Socket } from "socket.io-client";
 import { api } from "./api";
 
@@ -119,7 +119,7 @@ export const communityApi = {
 };
 
 async function fetchJson<T>(path: string, method: string): Promise<T> {
-  const res = await fetch(`${CLIENT_API_BASE}${path}`, { method, credentials: "include", headers: { "Content-Type": "application/json" } });
+  const res = await fetchWithSession(`${CLIENT_API_BASE}${path}`, { method, headers: { "Content-Type": "application/json" } });
   const json = await res.json().catch(() => ({}));
   if (!res.ok || json.success === false) throw new Error(json.error?.message ?? `Request failed (${res.status})`);
   return json.data as T;

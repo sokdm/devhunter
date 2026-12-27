@@ -3,13 +3,14 @@ import { useEffect, useState } from "react";
 import { AppShell } from "@/components/layout";
 import { Badge, Card, EmptyState, ProgressBar, Skeleton } from "@/components/ui";
 import { learningApi } from "@/lib/learning";
+import { describeRequestFailure } from "@/lib/api";
 
 type Analytics = Awaited<ReturnType<typeof learningApi.analytics>>;
 
 export default function AnalyticsPage() {
   const [data, setData] = useState<Analytics | null>(null);
   const [error, setError] = useState("");
-  useEffect(() => { learningApi.analytics().then(setData).catch(() => setError("Sign in to view your analytics.")); }, []);
+  useEffect(() => { learningApi.analytics().then(setData).catch((error) => setError(describeRequestFailure(error, "Your analytics could not be loaded."))); }, []);
   if (error) return <AppShell><p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-200">{error}</p></AppShell>;
   if (!data) return <AppShell><Skeleton className="h-64" /></AppShell>;
   return (

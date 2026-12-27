@@ -1,6 +1,6 @@
 import type { ClientLesson, QuizGrade } from "@nexora/shared";
 
-import { CLIENT_API_BASE } from "./api-base";
+import { CLIENT_API_BASE, fetchWithSession } from "./api-base";
 
 // Same-origin proxy: the upstream API is resolved at runtime on the server.
 export const TUTOR_API = CLIENT_API_BASE;
@@ -70,8 +70,7 @@ function apiErrorMessage(status: number, error?: { message?: string; details?: R
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${TUTOR_API}${path}`, {
-    credentials: "include",
+  const res = await fetchWithSession(`${TUTOR_API}${path}`, {
     headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
     ...init,
   });
@@ -251,7 +250,7 @@ export const tutorApi = {
     }),
   deleteLesson: (id: string) => request<{ deleted: boolean }>(`/tutor/lessons/${id}`, { method: "DELETE" }),
   upload: async (file: File) => {
-    const res = await fetch(`${TUTOR_API}/tutor/uploads`, {
+    const res = await fetchWithSession(`${TUTOR_API}/tutor/uploads`, {
       method: "POST",
       credentials: "include",
       headers: {
@@ -313,7 +312,7 @@ export async function streamLesson(
     signal?: AbortSignal;
   },
 ): Promise<void> {
-  const res = await fetch(`${TUTOR_API}/tutor/lessons/stream`, {
+  const res = await fetchWithSession(`${TUTOR_API}/tutor/lessons/stream`, {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
@@ -349,7 +348,7 @@ export async function streamChat(
     signal?: AbortSignal;
   },
 ): Promise<void> {
-  const res = await fetch(`${TUTOR_API}/tutor/messages/stream`, {
+  const res = await fetchWithSession(`${TUTOR_API}/tutor/messages/stream`, {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
@@ -367,7 +366,7 @@ export async function streamChat(
 }
 
 export async function transcribeAudio(blob: Blob): Promise<string> {
-  const res = await fetch(`${TUTOR_API}/tutor/transcribe`, {
+  const res = await fetchWithSession(`${TUTOR_API}/tutor/transcribe`, {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": blob.type || "audio/webm" },
@@ -379,7 +378,7 @@ export async function transcribeAudio(blob: Blob): Promise<string> {
 }
 
 export async function fetchSpeech(text: string): Promise<Blob> {
-  const res = await fetch(`${TUTOR_API}/tutor/speech`, {
+  const res = await fetchWithSession(`${TUTOR_API}/tutor/speech`, {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { AppShell } from "@/components/layout";
 import { Avatar, Badge, Button, Card, EmptyState, Input, Select } from "@/components/ui";
 import { gamificationApi, type LeaderboardRow, type Page } from "@/lib/gamification";
+import { describeRequestFailure } from "@/lib/api";
 import { Trophy } from "lucide-react";
 
 const TABS = [
@@ -31,7 +32,7 @@ export default function LeaderboardPage() {
       friends: () => gamificationApi.friends(),
       subject: () => gamificationApi.subject(subject),
     };
-    loaders[t]().then(setData).catch(() => setError("Sign in to view leaderboards."));
+    loaders[t]().then(setData).catch((error) => setError(describeRequestFailure(error, "Leaderboards could not be loaded.")));
   };
   useEffect(() => { load("global"); }, []);
 

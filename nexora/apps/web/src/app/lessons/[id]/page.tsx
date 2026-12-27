@@ -6,6 +6,7 @@ import { Badge, Button, Card, Skeleton } from "@/components/ui";
 import { Bookmark, BookmarkCheck } from "lucide-react";
 import { LessonBlocks } from "@/components/LessonBlocks";
 import { learningApi, type LessonDoc } from "@/lib/learning";
+import { describeRequestFailure } from "@/lib/api";
 
 export default function LessonPage() {
   const { id } = useParams<{ id: string }>();
@@ -27,10 +28,10 @@ export default function LessonPage() {
     try {
       await learningApi.completeLesson(id, Math.round((Date.now() - startedAt.current) / 1000));
       router.push("/learn");
-    } catch { setError("Sign in to complete lessons."); } finally { setSaving(false); }
+    } catch (error) { setError(describeRequestFailure(error, "Lesson completion could not be saved.")); } finally { setSaving(false); }
   }
   async function toggleBookmark() {
-    try { await learningApi.bookmark(id, !bookmarked); setBookmarked((v) => !v); } catch { setError("Sign in to bookmark lessons."); }
+    try { await learningApi.bookmark(id, !bookmarked); setBookmarked((v) => !v); } catch (error) { setError(describeRequestFailure(error, "The bookmark could not be saved.")); }
   }
   if (error) return <AppShell><p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-200">{error}</p></AppShell>;
   if (!lesson) return <AppShell><Skeleton className="h-64" /></AppShell>;

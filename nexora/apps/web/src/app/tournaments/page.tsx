@@ -4,6 +4,7 @@ import Link from "next/link";
 import { AppShell } from "@/components/layout";
 import { Badge, Button, Card, EmptyState } from "@/components/ui";
 import { gamificationApi } from "@/lib/gamification";
+import { describeRequestFailure } from "@/lib/api";
 import { Swords } from "lucide-react";
 
 export default function TournamentsPage() {
@@ -12,7 +13,7 @@ export default function TournamentsPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    gamificationApi.tournaments().then(setItems).catch(() => setError("Sign in to view tournaments."));
+    gamificationApi.tournaments().then(setItems).catch((error) => setError(describeRequestFailure(error, "Tournaments could not be loaded.")));
     gamificationApi.myEntries().then(setEntries).catch(() => {});
   }, []);
 

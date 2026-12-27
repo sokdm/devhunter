@@ -1,4 +1,4 @@
-import { CLIENT_API_BASE } from "./api-base";
+import { CLIENT_API_BASE, fetchWithSession } from "./api-base";
 
 // Same-origin proxy: the upstream API is resolved at runtime on the server.
 const API_URL = CLIENT_API_BASE;
@@ -36,8 +36,7 @@ export function describeRequestFailure(error: unknown, fallback: string): string
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, {
-    credentials: "include",
+  const res = await fetchWithSession(`${API_URL}${path}`, {
     headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
     ...init,
   });

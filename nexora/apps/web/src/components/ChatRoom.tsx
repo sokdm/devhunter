@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CLIENT_API_BASE } from "@/lib/api-base";
+import { CLIENT_API_BASE, fetchWithSession } from "@/lib/api-base";
 import { mediaApi } from "@/lib/api";
 import { communityApi, getCommunitySocket, type ChatMessageData } from "@/lib/community";
 import { Avatar, Badge, EmptyState } from "@/components/ui";
@@ -81,7 +81,7 @@ export default function ChatRoom({ scopeType, scopeId, title, subtitle, fullScre
     setMessages([]);
     void load();
     (scopeType === "channel" ? communityApi.pinnedChannel(scopeId) : communityApi.pinnedGroup(scopeId)).then(setPinned).catch(() => {});
-    fetch(`${CLIENT_API_BASE}/auth/me`, { credentials: "include" }).then((r) => r.json()).then((j) => setMeId(j.data?.user?.id ?? "")).catch(() => {});
+    fetchWithSession(`${CLIENT_API_BASE}/auth/me`).then((r) => r.json()).then((j) => setMeId(j.data?.user?.id ?? "")).catch(() => {});
     const loadPresence = () => communityApi.overview().then((value) => setOnlineNow(value.onlineNow)).catch(() => {});
     void loadPresence();
     const presenceTimer = window.setInterval(loadPresence, 60_000);
