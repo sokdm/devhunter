@@ -51,7 +51,7 @@ All tutor routes require an authenticated session; subscription limits are enfor
 | GET | `/tutor/plans` | Public plan catalogue (limits/features, no prices) |
 | GET | `/tutor/entitlements` | Plan, features, limits, usage, remaining, reset time |
 | GET | `/tutor/usage` | Plan-aware AI/visual/quiz usage |
-| GET | `/tutor/models` | OpenRouter models (premium flags) |
+| GET | `/tutor/models` | Gemini-first model catalogue for the caller's plan + the illustration model |
 | POST | `/tutor/lessons` | Generate a validated structured lesson (JSON) |
 | POST | `/tutor/lessons/stream` | SSE: `stage` events then one validated `lesson` |
 | GET | `/tutor/lessons/:id` | Stored lesson, sanitised for the caller's plan + attempts |
@@ -63,7 +63,7 @@ All tutor routes require an authenticated session; subscription limits are enfor
 | GET | `/tutor/conversations` | Existing tutor conversations |
 | PATCH/DELETE | `/tutor/conversations/:id` | Rename / delete a conversation |
 | POST | `/tutor/messages`, `/tutor/messages/stream` | Existing conversational tutor (plan-aware limits) |
-| POST | `/tutor/transcribe`, `/tutor/speech` | OpenRouter STT/TTS for voice |
+| POST | `/tutor/transcribe`, `/tutor/speech` | OpenRouter STT, and TTS through OpenRouter `/audio/speech` (`elevenlabs/eleven-v3`, voice `Rachel`) with a direct ElevenLabs key as fallback |
 | PATCH | `/admin/users/:id/plan` | `admin:write`; audited plan change (`free`/`go`/`pro`/`plus`) |
 
 Wrong answers never travel with a lesson: quiz blocks are serialised as `publicQuiz` with answers stripped, and marking happens in `POST /tutor/lessons/:id/quiz`.
@@ -96,7 +96,7 @@ npm run seed -w @nexora/api     # optional catalog + admin seed
 | GET / POST / PATCH | `/exams` · `/exams/:id/register|start` | writers `exam:create` | Sections, schedule, registration |
 | POST | `/exams/attempts/:id/answers|/submit` | owner | Deadline enforced server-side |
 | PATCH | `/exams/attempts/:id/questions/:index/mark` | `exam:mark` | Manual marking of written answers |
-| GET / POST | `/tutor/models` · `/tutor/usage` · `/tutor/messages` · `/tutor/messages/stream` (SSE) · `/tutor/speech` · `/tutor/transcribe` · `/tutor/conversations` | cookie | OpenRouter chat, ElevenLabs TTS, and Scribe transcription via backend only; daily turn limit |
+| GET / POST | `/tutor/models` · `/tutor/usage` · `/tutor/messages` · `/tutor/messages/stream` (SSE) · `/tutor/speech` · `/tutor/transcribe` · `/tutor/conversations` | cookie | OpenRouter chat, Tessa's ElevenLabs voice via OpenRouter speech, and Scribe transcription via backend only; daily turn limit |
 | POST | `/ai/generate-quiz` | cookie | Drafts only — requires review |
 | GET | `/analytics` | cookie | Subject/topic performance, improvement |
 | GET / PATCH | `/notifications` · `/notifications/preferences` | cookie | In-app notifications + preferences |

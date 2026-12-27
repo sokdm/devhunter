@@ -38,9 +38,11 @@ describe("provider configuration", () => {
   });
 
   it("maps catalogue ids to the provider that serves them", () => {
-    expect(providerForModel("qwen/qwen-2.5-7b-instruct")).toBe("openrouter");
+    expect(providerForModel("google/gemini-2.5-flash-lite")).toBe("gemini");
+    expect(providerForModel("google/gemini-2.5-pro")).toBe("gemini");
     expect(providerForModel("google/gemini-2.0-flash-001")).toBe("gemini");
-    expect(providerForModel("openai/gpt-4o")).toBe("openai");
+    expect(providerForModel("gpt-4o-mini")).toBe("openai");
+    expect(providerForModel("qwen/qwen-2.5-7b-instruct")).toBe("openrouter");
   });
 
   it("fails clearly when no key is configured", async () => {
@@ -129,15 +131,20 @@ describe("streaming chat", () => {
 });
 
 describe("Tessa's voice", () => {
-  it("uses ElevenLabs when its key is configured", async () => {
-    env.ELEVENLABS_API_KEY = "el";
+  it("speaks through OpenRouter with the ElevenLabs voice and the AI key", async () => {
+    env.OPENROUTER_API_KEY = "o";
     fetchMock.mockResolvedValue(ok({}, "audio/mpeg"));
     const res = await synthesizeTutorSpeech("Let us look at photosynthesis.");
     expect(res.status).toBe(200);
-    expect(String(fetchMock.mock.calls[0][0])).toContain("api.elevenlabs.io");
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toContain("openrouter.ai/api/v1/audio/speech");
+    expect((init as RequestInit).headers).toMatchObject({ Authorization: "Bearer o" });
+    const body = JSON.parse(String((init as RequestInit).body));
+    expect(body).toMatchObject({ model: env.OPENROUTER_TTS_MODEL, voice: env.OPENROUTER_TTS_VOICE, response_format: "mp3" });
+    expect(body.input).toContain("photosynthesis");
   });
 
-  it("falls back to OpenRouter speech when ElevenLabs fails", async () => {
+  it("falls back to a direct ElevenLabs key when OpenRouter fails", async () => {
     env.ELEVENLABS_API_KEY = "el";
     env.OPENROUTER_API_KEY = "o";
     fetchMock
@@ -145,7 +152,8 @@ describe("Tessa's voice", () => {
       .mockResolvedValueOnce(ok({}, "audio/mpeg"));
     const res = await synthesizeTutorSpeech("Say that again.");
     expect(res.status).toBe(200);
-    expect(String(fetchMock.mock.calls[1][0])).toContain("openrouter.ai");
+    expect(String(fetchMock.mock.calls[0][0])).toContain("openrouter.ai");
+    expect(String(fetchMock.mock.calls[1][0])).toContain("api.elevenlabs.io");
   });
 
   it("explains itself instead of returning silence", async () => {

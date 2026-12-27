@@ -3,15 +3,15 @@ import { normalizePlan, planEntitlements, type PlanId } from "./plans.js";
 /**
  * Model policy — who may use which model.
  *
- * The catalogue is deliberately small and explicit: the platform decides what a
- * plan can reach, the browser only ever sends a *preference* that the server
- * validates. Free users do not choose at all; they are assigned a capable,
- * inexpensive default (Qwen, with Gemini as the platform-level fallback), while
- * paid tiers unlock larger Qwen models, DeepSeek, Gemini and GPT.
+ * For now the tutor is deliberately Gemini-first: every plan is served by the
+ * cheap, fast Gemini Flash family, and the stronger models are only reachable on
+ * the higher plans. That keeps tutoring affordable at scale while still giving
+ * students the models that are best at structured visual explanation.
  *
- * Visual explanation does not depend on these models: diagrams, charts, images,
+ * Visual explanation never depends on these models: diagrams, charts, images,
  * formulas and animations are produced by Nexora from validated structured
- * output, so a Free lesson is still visual.
+ * output. The image-capable Gemini models are used by the platform to draw the
+ * one illustration a lesson may ask for — see `imageModelForPlan`.
  */
 
 export type TutorProvider = "openrouter" | "gemini" | "openai";
@@ -29,83 +29,84 @@ export interface TutorModelOption {
   reasoning: boolean;
   /** Premium models are what Free/Go do not get. */
   premium: boolean;
+  /** The model can draw original illustrations from a text description. */
+  images: boolean;
+  /**
+   * Image-only models are never used to write an answer; they are listed so the
+   * picker can show which model draws the lesson illustration.
+   */
+  imageOnly?: boolean;
+  /** Plans this model is assigned as the automatic default. */
+  defaultFor?: PlanId[];
 }
 
 export const TUTOR_MODEL_CATALOGUE: TutorModelOption[] = [
   {
-    id: "qwen/qwen-2.5-7b-instruct",
-    name: "Qwen 2.5 7B",
-    provider: "openrouter",
-    summary: "Fast default for everyday explanations",
-    plans: ["free", "go", "pro", "plus"],
-    reasoning: false,
-    premium: false,
-  },
-  {
-    id: "google/gemini-2.0-flash-001",
-    name: "Gemini 2.0 Flash",
+    id: "google/gemini-2.5-flash-lite",
+    name: "Gemini 2.5 Flash Lite",
     provider: "gemini",
-    summary: "Quick answers with strong diagrams",
+    summary: "Fastest, cheapest explanations — the everyday default",
     plans: ["free", "go", "pro", "plus"],
     reasoning: false,
     premium: false,
+    images: false,
+    defaultFor: ["free", "go"],
   },
   {
-    id: "qwen/qwen-2.5-72b-instruct",
-    name: "Qwen 2.5 72B",
-    provider: "openrouter",
-    summary: "Longer, more careful explanations",
+    id: "google/gemini-2.5-flash",
+    name: "Gemini 2.5 Flash",
+    provider: "gemini",
+    summary: "Balanced speed and depth, strong diagrams",
+    plans: ["free", "go", "pro", "plus"],
+    reasoning: false,
+    premium: false,
+    images: false,
+    defaultFor: ["pro", "plus"],
+  },
+  {
+    id: "google/gemini-2.5-flash-image",
+    name: "Gemini 2.5 Flash Image",
+    provider: "gemini",
+    summary: "Draws the original illustration for a lesson",
     plans: ["go", "pro", "plus"],
     reasoning: false,
     premium: false,
-  },
-  {
-    id: "deepseek/deepseek-chat-v3.1",
-    name: "DeepSeek V3",
-    provider: "openrouter",
-    summary: "Step-by-step maths and science reasoning",
-    plans: ["pro", "plus"],
-    reasoning: true,
-    premium: true,
-  },
-  {
-    id: "openai/gpt-4o-mini",
-    name: "GPT-4o mini",
-    provider: "openai",
-    summary: "Balanced reasoning and speed",
-    plans: ["pro", "plus"],
-    reasoning: true,
-    premium: true,
-  },
-  {
-    id: "openai/gpt-4o",
-    name: "GPT-4o",
-    provider: "openai",
-    summary: "Highest-quality explanations",
-    plans: ["plus"],
-    reasoning: true,
-    premium: true,
+    images: true,
+    imageOnly: true,
   },
   {
     id: "google/gemini-2.5-pro",
     name: "Gemini 2.5 Pro",
     provider: "gemini",
-    summary: "Deep reasoning with visual breakdowns",
-    plans: ["plus"],
+    summary: "Deepest reasoning with visual breakdowns",
+    plans: ["pro", "plus"],
     reasoning: true,
     premium: true,
+    images: false,
   },
 ];
 
-/** Models a plan may be assigned or choose, cheapest first. */
+/** Chat models a plan may be assigned or choose, cheapest first. */
 export function modelsForPlan(plan: unknown): TutorModelOption[] {
   const resolved = normalizePlan(plan);
-  return TUTOR_MODEL_CATALOGUE.filter((model) => model.plans.includes(resolved));
+  return TUTOR_MODEL_CATALOGUE.filter((model) => !model.imageOnly && model.plans.includes(resolved));
 }
 
 /** The model the platform assigns when the student has not chosen one. */
 export function defaultModelForPlan(plan: unknown): TutorModelOption {
-  return modelsForPlan(plan)[0] ?? TUTOR_MODEL_CATALOGUE[0];
+  const resolved = normalizePlan(plan);
+  const models = modelsForPlan(resolved);
+  return models.find((model) => model.defaultFor?.includes(resolved)) ?? models[0] ?? TUTOR_MODEL_CATALOGUE[0];
+}
+
+/**
+ * The image model the platform uses to draw a lesson illustration, or undefined
+ * when the plan does not include generated illustrations.
+ */
+export function imageModelForPlan(plan: unknown): TutorModelOption | undefined {
+  const resolved = normalizePlan(plan);
+  if (!planEntitlements(resolved).features.images) return undefined;
+  return TUTOR_MODEL_CATALOGUE.find((model) => model.images && model.plans.includes(resolved));
 }
 
 export function findTutorModel(id: string | undefined | null): TutorModelOption | undefined {
@@ -144,6 +145,8 @@ export function resolveTutorModelForPlan(plan: unknown, requested?: string | nul
   const fallback = defaultModelForPlan(plan);
   if (!requested) return { model: fallback.id, honoured: false };
   if (!planCanSelectModels(plan)) return { model: fallback.id, honoured: false, note: "Model choice is available from the Go plan." };
+  // Image-only models draw illustrations; they never write the answer.
+  if (findTutorModel(requested)?.imageOnly) return { model: fallback.id, honoured: false, note: "That model draws illustrations; it does not answer questions." };
   if (!planCanUseModel(plan, requested)) return { model: fallback.id, honoured: false, note: "That model is not available on this plan." };
   return { model: requested, honoured: true };
 }
@@ -152,6 +155,7 @@ export function resolveTutorModelForPlan(plan: unknown, requested?: string | nul
 export function modelPolicyForPlan(plan: unknown) {
   const resolved = normalizePlan(plan);
   const entitlements = planEntitlements(resolved);
+  const imageModel = imageModelForPlan(resolved);
   return {
     plan: resolved,
     selection: planCanSelectModels(resolved),
@@ -163,8 +167,10 @@ export function modelPolicyForPlan(plan: unknown) {
       summary: model.summary,
       reasoning: model.reasoning,
       premium: model.premium,
+      images: model.images,
       isDefault: model.id === defaultModelForPlan(resolved).id,
     })),
+    imageModel: imageModel ? { id: imageModel.id, name: imageModel.name } : null,
     reasoning: {
       perWindow: entitlements.reasoningPerDay,
       resetHours: entitlements.reasoningResetHours,

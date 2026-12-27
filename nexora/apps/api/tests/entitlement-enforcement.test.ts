@@ -90,10 +90,10 @@ describe("visual lesson and quiz enforcement", () => {
 describe("model access", () => {
   it("assigns Free a model and keeps model choice on paid plans", () => {
     expect(effectiveDailyAiLimit("free", 20)).toBe(20);
-    const assigned = "qwen/qwen-2.5-7b-instruct";
-    expect(modelSelectionDenial("free", "openai/gpt-4o", assigned)).toContain("Free plan");
+    const assigned = "google/gemini-2.5-flash-lite";
+    expect(modelSelectionDenial("free", "google/gemini-2.5-pro", assigned)).toContain("Free plan");
     expect(modelSelectionDenial("free", assigned, assigned)).toBeNull();
-    expect(modelSelectionDenial("pro", "deepseek/deepseek-chat-v3.1", assigned)).toBeNull();
+    expect(modelSelectionDenial("pro", "google/gemini-2.5-pro", assigned)).toBeNull();
     // The premium gate is enforced separately from the selection gate.
     expect(planHasFeature("free", "premium_models")).toBe(false);
     expect(planHasFeature("pro", "premium_models")).toBe(true);

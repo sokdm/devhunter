@@ -37,6 +37,7 @@ import {
 } from "./entitlementService.js";
 import { TUTOR_SYSTEM_PROMPTS, LEVEL_INSTRUCTIONS, assertAiConfigured, buildContext, ensureConversation } from "./aiTutorService.js";
 import { completeChat } from "./aiProvider.js";
+import { illustrateLessonBlocks } from "./illustrationService.js";
 
 /* -------------------------------------------------------------- prompting */
 
@@ -478,6 +479,17 @@ export async function generateLesson(options: LessonRequest, signal?: AbortSigna
       entitlements: planEntitlements(plan),
     });
     if (enriched !== lesson) degraded = false;
+  }
+  // A lesson may ask for one original illustration. Gemini draws it and the
+  // media service stores it; if anything is missing the block keeps its built-in
+  // SVG fallback, so this can never fail a lesson.
+  try {
+    const illustrated = await illustrateLessonBlocks(lesson as { blocks: AileBlock[] }, { plan, signal: controller.signal });
+    if (illustrated.illustrationUrl) {
+      lesson.blocks = illustrated.lesson.blocks;
+    }
+  } catch (error) {
+    console.warn("[illustration] unexpected:", error instanceof Error ? error.message : error);
   }
   const { removed } = filterBlocksForPlan(lesson.blocks, plan);
   const stored = await TutorLesson.create({

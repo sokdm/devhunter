@@ -222,11 +222,12 @@ export const tutorApi = {
   entitlements: () => request<EntitlementResponse>("/tutor/entitlements"),
   usage: () => request<TutorUsage>("/tutor/usage"),
   models: () => request<{
-    models: { id: string; name: string; provider: string; summary?: string; premium: boolean; reasoning: boolean; isDefault: boolean; available: boolean }[];
+    models: { id: string; name: string; provider: string; summary?: string; premium: boolean; reasoning: boolean; images?: boolean; isDefault: boolean; available: boolean }[];
     source: string;
     selection: boolean;
     defaultModel: string;
     reasoning: { perWindow: number; resetHours: number };
+    imageModel?: { id: string; name: string } | null;
     providers: string[];
   }>("/tutor/models"),
   conversations: () => request<ConversationSummary[]>("/tutor/conversations"),
